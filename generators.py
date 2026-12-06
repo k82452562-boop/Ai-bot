@@ -9,7 +9,8 @@ _BASE_WORDS = [
     "كوكب", "مجره", "نيزك", "شهاب", "قمر", "نجم", "مدار", "افق",
     "شفرات", "نظام", "خوارزميه", "محرك", "منصه", "شبكه", "اتصال", "بروتوكول",
     "الرياض", "جده", "الدمام", "الخبر", "ابها", "العلا", "نيوم", "الطائف",
-    "صقر", "شاهين", "نمر", "فهد", "ذئب", "اسد", "غزال", "مها"
+    "صقر", "شاهين", "نمر", "فهد", "ذئب", "اسد", "غزال", "مها",
+    "بركان", "زلزال", "شلال", "واحه", "جزيره", "مناره", "سفينه", "قبطان"
 ]
 
 _PREFIXES = ["", "ال", "سـ", "بـ"]
@@ -20,7 +21,7 @@ class UniquePool:
     def __init__(self, items: list):
         self._source = list(items)
         self._bag: list = []
-        self._seen_signatures: set[str] = set()
+        self._seen: set[str] = set()
 
     def next_item(self):
         if not self._bag:
@@ -28,25 +29,25 @@ class UniquePool:
             random.shuffle(self._bag)
         item = self._bag.pop()
         sig = str(item)
-        if sig in self._seen_signatures and len(self._seen_signatures) >= len(self._source):
-            self._seen_signatures.clear()
-        self._seen_signatures.add(sig)
+        if sig in self._seen and len(self._seen) >= len(self._source):
+            self._seen.clear()
+        self._seen.add(sig)
         return item
 
 
 _WORD_POOL = UniquePool(_BASE_WORDS)
-_USED_COMBINATIONS: set[str] = set()
+_USED_WORDS: set[str] = set()
 
 
 def next_unique_word() -> str:
-    for _ in range(80):
+    for _ in range(90):
         base = _WORD_POOL.next_item()
-        candidate = base if len(_USED_COMBINATIONS) < 45 else f"{random.choice(_PREFIXES)}{base}{random.choice(_SUFFIXES)}"
-        candidate = candidate.strip()
-        if candidate and candidate not in _USED_COMBINATIONS:
-            _USED_COMBINATIONS.add(candidate)
-            return candidate
-    _USED_COMBINATIONS.clear()
+        cand = base if len(_USED_WORDS) < 55 else f"{random.choice(_PREFIXES)}{base}{random.choice(_SUFFIXES)}"
+        cand = cand.strip()
+        if cand and cand not in _USED_WORDS:
+            _USED_WORDS.add(cand)
+            return cand
+    _USED_WORDS.clear()
     return _WORD_POOL.next_item()
 
 
@@ -125,18 +126,18 @@ _USED_MATH: set[str] = set()
 
 
 def next_unique_math() -> tuple[str, int]:
-    for _ in range(100):
+    for _ in range(120):
         op = random.choice(["+", "-", "*"])
         if op == "*":
             a = random.randint(5, 19)
             b = random.randint(4, 15)
             ans = a * b
         elif op == "+":
-            a = random.randint(18, 140)
-            b = random.randint(12, 120)
+            a = random.randint(18, 150)
+            b = random.randint(12, 130)
             ans = a + b
         else:
-            a = random.randint(40, 180)
+            a = random.randint(45, 190)
             b = random.randint(10, a - 5)
             ans = a - b
         expr = f"{a} {op} {b}"
@@ -144,4 +145,4 @@ def next_unique_math() -> tuple[str, int]:
             _USED_MATH.add(expr)
             return expr, ans
     _USED_MATH.clear()
-    return "12 + 8", 20
+    return "15 + 9", 24
