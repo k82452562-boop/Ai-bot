@@ -1,8 +1,45 @@
 import json
 import os
+import time
 
 DB_FILE = "points.json"
 CREDIT_LINE = "-# من صنع <@391638472022163456>"
+
+_CHANNEL_STATE: dict[int, dict] = {}
+
+
+def is_channel_busy_or_cooldown(channel_id: int, cooldown_seconds: float = 10.0) -> tuple[bool, str]:
+    state = _CHANNEL_STATE.get(channel_id)
+    if not state:
+        return False, ""
+
+    if state.get("active"):
+        return True, f"توجد لعبة جارية حالياً في هذا الروم (**{state.get('game_name', 'لعبة')}**). انتظر حتى تنتهي."
+
+    last_ended = state.get("last_ended", 0.0)
+    elapsed = time.time() - last_ended
+    if elapsed < cooldown_seconds:
+        rem = round(cooldown_seconds - elapsed, 1)
+        return True, f"يوجد كول داون بين الألعاب؛ انتظر **`{rem}` ثانية** قبل بدء لعبة جديدة."
+
+    return False, ""
+
+
+def start_channel_game(channel_id: int, game_name: str) -> None:
+    _CHANNEL_STATE[channel_id] = {
+        "active": True,
+        "game_name": game_name,
+        "last_ended": _CHANNEL_STATE.get(channel_id, {}).get("last_ended", 0.0),
+    }
+
+
+def end_channel_game(channel_id: int) -> None:
+    prev_name = _CHANNEL_STATE.get(channel_id, {}).get("game_name", "لعبة")
+    _CHANNEL_STATE[channel_id] = {
+        "active": False,
+        "game_name": prev_name,
+        "last_ended": time.time(),
+    }
 
 
 def _load() -> dict:
