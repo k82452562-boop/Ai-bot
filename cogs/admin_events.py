@@ -5,7 +5,7 @@ import time
 import discord
 from discord import app_commands
 from discord.ext import commands
-from database import add_points
+from database import CREDIT_LINE, add_points, reset_guild_points
 
 
 def parse_duration(duration_str: str) -> int | None:
@@ -32,7 +32,7 @@ class RouletteLobbyView(discord.ui.View):
             description=(
                 f"اضغط **دخول الروليت** للمشاركة خلال 30 ثانية.\n"
                 f"**المسؤول:** <@{self.host_id}>\n"
-                f"**العدد:** `{len(self.players)}`\n\n{names}"
+                f"**العدد:** `{len(self.players)}`\n\n{names}\n\n{CREDIT_LINE}"
             ),
             color=0x2B2D31,
         )
@@ -40,14 +40,14 @@ class RouletteLobbyView(discord.ui.View):
     @discord.ui.button(label="دخول الروليت", style=discord.ButtonStyle.secondary)
     async def join_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
         if self.started:
-            await interaction.response.send_message("بدأ السحب بالفعل.", ephemeral=True)
+            await interaction.response.send_message(f"بدأ السحب بالفعل.\n{CREDIT_LINE}", ephemeral=True)
             return
         if interaction.user in self.players:
-            await interaction.response.send_message("أنت مسجل مسبقاً في الروليت.", ephemeral=True)
+            await interaction.response.send_message(f"أنت مسجل مسبقاً في الروليت.\n{CREDIT_LINE}", ephemeral=True)
             return
         self.players.append(interaction.user)
         await interaction.response.edit_message(embed=self.build_embed(), view=self)
-        await interaction.followup.send("تم تسجيل دخولك في الروليت.", ephemeral=True)
+        await interaction.followup.send(f"تم تسجيل دخولك في الروليت.\n{CREDIT_LINE}", ephemeral=True)
 
 
 class MafiaLobbyView(discord.ui.View):
@@ -65,7 +65,7 @@ class MafiaLobbyView(discord.ui.View):
                 f"الحد الأدنى لبدء اللعبة: **4 لاعبين**.\n"
                 f"اضغط **انضمام للعبة** خلال 40 ثانية.\n"
                 f"**المسؤول:** <@{self.host_id}>\n"
-                f"**اللاعبون (`{len(self.players)}`):**\n{names}"
+                f"**اللاعبون (`{len(self.players)}`):**\n{names}\n\n{CREDIT_LINE}"
             ),
             color=0x2B2D31,
         )
@@ -73,14 +73,14 @@ class MafiaLobbyView(discord.ui.View):
     @discord.ui.button(label="انضمام للعبة", style=discord.ButtonStyle.secondary)
     async def join_mafia(self, interaction: discord.Interaction, button: discord.ui.Button):
         if self.started:
-            await interaction.response.send_message("اللعبة بدأت بالفعل.", ephemeral=True)
+            await interaction.response.send_message(f"اللعبة بدأت بالفعل.\n{CREDIT_LINE}", ephemeral=True)
             return
         if interaction.user in self.players:
-            await interaction.response.send_message("أنت منضم مسبقاً.", ephemeral=True)
+            await interaction.response.send_message(f"أنت منضم مسبقاً.\n{CREDIT_LINE}", ephemeral=True)
             return
         self.players.append(interaction.user)
         await interaction.response.edit_message(embed=self.build_embed(), view=self)
-        await interaction.followup.send("تم انضمامك، سيتم إرسال دورك في الخاص عند بدء الجولة.", ephemeral=True)
+        await interaction.followup.send(f"تم انضمامك، سيتم إرسال دورك في الخاص عند بدء الجولة.\n{CREDIT_LINE}", ephemeral=True)
 
 
 class GiveawayView(discord.ui.View):
@@ -101,7 +101,7 @@ class GiveawayView(discord.ui.View):
                 f"اضغط **مشاركة** للدخول في السحب.\n\n"
                 f"**الفائزون:** `{self.winners_count}`\n"
                 f"**المشاركون:** `{len(self.participants)}`\n"
-                f"**بواسطة:** <@{self.host_id}>\n{status}"
+                f"**بواسطة:** <@{self.host_id}>\n{status}\n\n{CREDIT_LINE}"
             ),
             color=0x2B2D31 if not self.ended else 0x1E1F22,
         )
@@ -109,7 +109,7 @@ class GiveawayView(discord.ui.View):
     @discord.ui.button(label="مشاركة (0)", style=discord.ButtonStyle.secondary, custom_id="slash_gw_join")
     async def join_gw(self, interaction: discord.Interaction, button: discord.ui.Button):
         if self.ended:
-            await interaction.response.send_message("انتهى هذا القيفاواي.", ephemeral=True)
+            await interaction.response.send_message(f"انتهى هذا القيفاواي.\n{CREDIT_LINE}", ephemeral=True)
             return
         uid = interaction.user.id
         if uid in self.participants:
@@ -120,7 +120,7 @@ class GiveawayView(discord.ui.View):
             msg = "تم تسجيل مشاركتك."
         button.label = f"مشاركة ({len(self.participants)})"
         await interaction.response.edit_message(embed=self.build_embed(), view=self)
-        await interaction.followup.send(msg, ephemeral=True)
+        await interaction.followup.send(f"{msg}\n{CREDIT_LINE}", ephemeral=True)
 
 
 class AdminEventsCog(commands.Cog):
@@ -141,16 +141,22 @@ class AdminEventsCog(commands.Cog):
                 "• `.ترتيب` — إعادة ترتيب حروف كلمة مبعثرة.\n"
                 "• `.كود` — كتابة كود حروف وأرقام بدقة.\n"
                 "• `.جمع` — جمع الحروف المتفرقة في كلمة واحدة.\n"
-                "• `.حساب` — حل عملية حسابية سريعة.\n\n"
+                "• `.حساب` — حل عملية حسابية سريعة.\n"
+                "• `.اعلام` — تخمين اسم الدولة من العلم.\n"
+                "• `.ايموجي` — حل لغز الإيموجي.\n"
+                "• `.لو` — لعبة لو خيروك التفاعلية بالأزرار.\n"
+                "• `.كت` — سؤال تفاعلي للشات.\n\n"
                 "**الألعاب الجماعية والقيفاواي (بالسلاش `/` للأدمن ستريتر):**\n"
                 "• `/روليت` — لعبة إقصاء جماعية حتى يتبقى فائز واحد.\n"
                 "• `/مافيا` — توزيع أدوار سري وجولات ليل ونهار وتصويت.\n"
                 "• `/ريبلكا` — تحدي محاكاة ومطابقة الصيغة المطلوبة بدقة وسرعة.\n"
                 "• `/قيفاواي` — إنشاء سحب جوائز تفاعلي بالأزرار.\n\n"
-                "**أوامر المعلومات:**\n"
+                "**إدارة النقاط والأوامر العامة:**\n"
                 "• `.شرح` — شرح كامل ومفصل لجميع أنظمة البوت.\n"
                 "• `.نقاطي` / `/نقاطي` — عرض رصيد النقاط.\n"
-                "• `.توب` / `/توب` — قائمة أعلى 10 متصدرين."
+                "• `.توب` / `/توب` — قائمة أعلى 10 متصدرين.\n"
+                "• `/اعطاء_نقاط` — `/سحب_نقاط` — `/تصفير_نقاط` (للإدارة).\n\n"
+                f"{CREDIT_LINE}"
             ),
             color=0x1E1F22,
         )
@@ -171,21 +177,21 @@ class AdminEventsCog(commands.Cog):
 
         players = list(lobby.players)
         if len(players) < 2:
-            await interaction.channel.send("تم إلغاء الروليت لعدم اكتمال العدد (مطلوب عضوان على الأقل).")
+            await interaction.channel.send(f"تم إلغاء الروليت لعدم اكتمال العدد (مطلوب عضوان على الأقل).\n{CREDIT_LINE}")
             return
 
-        await interaction.channel.send(f"انطلق الروليت بين **{len(players)}** مشاركين.")
+        await interaction.channel.send(f"انطلق الروليت بين **{len(players)}** مشاركين.\n{CREDIT_LINE}")
         await asyncio.sleep(2)
 
         while len(players) > 1:
             out = random.choice(players)
             players.remove(out)
-            await interaction.channel.send(f"تم استبعاد {out.mention} — المتبقون: `{len(players)}`")
+            await interaction.channel.send(f"تم استبعاد {out.mention} — المتبقون: `{len(players)}`\n{CREDIT_LINE}")
             await asyncio.sleep(2.5)
 
         winner = players[0]
         pts = add_points(interaction.guild.id, winner.id, 3)
-        await interaction.channel.send(f"الفائز بالروليت هو {winner.mention} (+3 نقاط) — رصيده: `{pts}`.")
+        await interaction.channel.send(f"الفائز بالروليت هو {winner.mention} (+3 نقاط) — رصيده: `{pts}`\n{CREDIT_LINE}")
 
     @app_commands.command(name="مافيا", description="بدء لعبة المافيا وتوزيع الأدوار (للأدمن ستريتر فقط)")
     @app_commands.default_permissions(administrator=True)
@@ -202,7 +208,7 @@ class AdminEventsCog(commands.Cog):
 
         alive = list(lobby.players)
         if len(alive) < 4:
-            await interaction.channel.send("تم إلغاء المافيا (الحد الأدنى 4 لاعبين).")
+            await interaction.channel.send(f"تم إلغاء المافيا (الحد الأدنى 4 لاعبين).\n{CREDIT_LINE}")
             return
 
         shuffled = list(alive)
@@ -221,12 +227,12 @@ class AdminEventsCog(commands.Cog):
                 roles[member.id] = "مواطن"
 
             try:
-                await member.send(f"دورك في لعبة المافيا هو: **{roles[member.id]}**")
+                await member.send(f"دورك في لعبة المافيا هو: **{roles[member.id]}**\n{CREDIT_LINE}")
             except Exception:
                 pass
 
         await interaction.channel.send(
-            f"تم توزيع الأدوار سراً على **{len(alive)}** لاعبين. تبدأ الجولة الأولى!"
+            f"تم توزيع الأدوار سراً على **{len(alive)}** لاعبين. تبدأ الجولة الأولى!\n{CREDIT_LINE}"
         )
 
         round_num = 1
@@ -237,23 +243,23 @@ class AdminEventsCog(commands.Cog):
             if not mafia_alive:
                 for m in town_alive:
                     add_points(interaction.guild.id, m.id, 2)
-                await interaction.channel.send("انتصار **المواطنين**! (+2 نقطة لكل ناجٍ).")
+                await interaction.channel.send(f"انتصار **المواطنين**! (+2 نقطة لكل ناجٍ)\n{CREDIT_LINE}")
                 break
 
             if len(mafia_alive) >= len(town_alive):
                 for m in mafia_alive:
                     add_points(interaction.guild.id, m.id, 3)
-                await interaction.channel.send("انتصار **المافيا**! (+3 نقاط لكل عضو مافيا).")
+                await interaction.channel.send(f"انتصار **المافيا**! (+3 نقاط لكل عضو مافيا)\n{CREDIT_LINE}")
                 break
 
             await interaction.channel.send(
-                f"**الجولة {round_num} — الليل:** المافيا تختار هدفها خلال 20 ثانية."
+                f"**الجولة {round_num} — الليل:** المافيا تختار هدفها خلال 20 ثانية.\n{CREDIT_LINE}"
             )
             await asyncio.sleep(20)
 
             victim = random.choice(town_alive)
             alive.remove(victim)
-            await interaction.channel.send(f"أصبح الصباح وعُثر على {victim.mention} خارج اللعبة.")
+            await interaction.channel.send(f"أصبح الصباح وعُثر على {victim.mention} خارج اللعبة.\n{CREDIT_LINE}")
 
             mafia_alive = [m for m in alive if roles.get(m.id) == "مافيا"]
             town_alive = [m for m in alive if roles.get(m.id) != "مافيا"]
@@ -261,7 +267,7 @@ class AdminEventsCog(commands.Cog):
                 continue
 
             await interaction.channel.send(
-                "**وقت النقاش والتصويت (20 ثانية):** اكتبوا اسم أو منشن من تشكّون أنه من المافيا."
+                f"**وقت النقاش والتصويت (20 ثانية):** اكتبوا اسم أو منشن من تشكّون أنه من المافيا.\n{CREDIT_LINE}"
             )
             votes: dict[int, int] = {}
 
@@ -285,10 +291,10 @@ class AdminEventsCog(commands.Cog):
                 if accused:
                     alive.remove(accused)
                     await interaction.channel.send(
-                        f"تم استبعاد {accused.mention} بالتصويت — كان دوره: **{roles.get(accused.id)}**."
+                        f"تم استبعاد {accused.mention} بالتصويت — كان دوره: **{roles.get(accused.id)}**\n{CREDIT_LINE}"
                     )
             else:
-                await interaction.channel.send("لم يُحسم التصويت هذه الجولة.")
+                await interaction.channel.send(f"لم يُحسم التصويت هذه الجولة.\n{CREDIT_LINE}")
 
             round_num += 1
 
@@ -307,7 +313,7 @@ class AdminEventsCog(commands.Cog):
             title="لعبة ريبلكا (Replica)",
             description=(
                 f"أول مشارك يطابق الصيغة المطلوبة بدقة خلال 25 ثانية يفوز بنقطتين:\n\n"
-                f"**المطلوب:** {prompt_text}"
+                f"**المطلوب:** {prompt_text}\n\n{CREDIT_LINE}"
             ),
             color=0x2B2D31,
         )
@@ -315,22 +321,18 @@ class AdminEventsCog(commands.Cog):
         start = time.time()
 
         def check(m: discord.Message):
-            return (
-                m.channel.id == interaction.channel.id
-                and not m.author.bot
-                and m.content.strip() == target_replica
-            )
+            return m.channel.id == interaction.channel.id and not m.author.bot and m.content.strip() == target_replica
 
         try:
             msg = await self.bot.wait_for("message", timeout=25.0, check=check)
             elapsed = round(time.time() - start, 2)
             pts = add_points(interaction.guild.id, msg.author.id, 2)
             await interaction.channel.send(
-                f"مطابقة مثالية من {msg.author.mention} في `{elapsed} ثانية` (+2 نقطة) — رصيدك: `{pts}`."
+                f"مطابقة مثالية من {msg.author.mention} في `{elapsed} ثانية` (+2 نقطة) — رصيدك: `{pts}`\n{CREDIT_LINE}"
             )
         except asyncio.TimeoutError:
             await interaction.channel.send(
-                f"انتهى الوقت ولم يطابق أحد الصيغة. المطلوب كان: `{target_replica}`"
+                f"انتهى الوقت ولم يطابق أحد الصيغة. المطلوب كان: `{target_replica}`\n{CREDIT_LINE}"
             )
 
     @app_commands.command(name="قيفاواي", description="إنشاء قيفاواي جديد (للأدمن ستريتر فقط)")
@@ -350,7 +352,7 @@ class AdminEventsCog(commands.Cog):
         seconds = parse_duration(المدة)
         if not seconds or الفائزون < 1:
             await interaction.response.send_message(
-                "صيغة المدة غير صحيحة. استخدم مثال: `30s` أو `10m` أو `2h` أو `1d`.",
+                f"صيغة المدة غير صحيحة. استخدم مثال: `30s` أو `10m` أو `2h` أو `1d`.\n{CREDIT_LINE}",
                 ephemeral=True,
             )
             return
@@ -367,14 +369,36 @@ class AdminEventsCog(commands.Cog):
 
         if not view.participants:
             await msg.edit(embed=view.build_embed(), view=view)
-            await interaction.channel.send(f"انتهى قيفاواي **{الجائزة}** بدون مشاركين.")
+            await interaction.channel.send(f"انتهى قيفاواي **{الجائزة}** بدون مشاركين.\n{CREDIT_LINE}")
             return
 
         k = min(الفائزون, len(view.participants))
         winners = random.sample(list(view.participants), k=k)
         mentions = ", ".join([f"<@{uid}>" for uid in winners])
         await msg.edit(embed=view.build_embed(), view=view)
-        await interaction.channel.send(f"مبروك للفائزين في قيفاواي **{الجائزة}**: {mentions}")
+        await interaction.channel.send(f"مبروك للفائزين في قيفاواي **{الجائزة}**: {mentions}\n{CREDIT_LINE}")
+
+    @app_commands.command(name="اعطاء_نقاط", description="إضافة نقاط لعضو معين (للأدمن ستريتر فقط)")
+    @app_commands.default_permissions(administrator=True)
+    async def slash_give_points(self, interaction: discord.Interaction, عضو: discord.Member, العدد: int):
+        new_pts = add_points(interaction.guild.id, عضو.id, العدد)
+        await interaction.response.send_message(
+            f"تمت إضافة `{العدد}` نقطة إلى {عضو.mention} — رصيده الحالي: `{new_pts}`\n{CREDIT_LINE}"
+        )
+
+    @app_commands.command(name="سحب_نقاط", description="خصم نقاط من عضو معين (للأدمن ستريتر فقط)")
+    @app_commands.default_permissions(administrator=True)
+    async def slash_remove_points(self, interaction: discord.Interaction, عضو: discord.Member, العدد: int):
+        new_pts = add_points(interaction.guild.id, عضو.id, -abs(العدد))
+        await interaction.response.send_message(
+            f"تم خصم `{abs(العدد)}` نقطة من {عضو.mention} — رصيده الحالي: `{new_pts}`\n{CREDIT_LINE}"
+        )
+
+    @app_commands.command(name="تصفير_نقاط", description="تصفير جميع نقاط السيرفر (للأدمن ستريتر فقط)")
+    @app_commands.default_permissions(administrator=True)
+    async def slash_reset_points(self, interaction: discord.Interaction):
+        reset_guild_points(interaction.guild.id)
+        await interaction.response.send_message(f"تم تصفير جميع نقاط الفعاليات في السيرفر بنجاح.\n{CREDIT_LINE}")
 
 
 async def setup(bot: commands.Bot):
