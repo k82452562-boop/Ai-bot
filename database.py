@@ -2,6 +2,7 @@ import json
 import os
 
 DB_FILE = "points.json"
+CREDIT_LINE = "-# من صنع <@391638472022163456>"
 
 
 def _load() -> dict:
@@ -25,9 +26,16 @@ def add_points(guild_id: int, user_id: int, amount: int = 1) -> int:
     u_key = str(user_id)
     if g_key not in data:
         data[g_key] = {}
-    data[g_key][u_key] = data[g_key].get(u_key, 0) + amount
+    new_val = max(0, data[g_key].get(u_key, 0) + amount)
+    data[g_key][u_key] = new_val
     _save(data)
-    return data[g_key][u_key]
+    return new_val
+
+
+def reset_guild_points(guild_id: int) -> None:
+    data = _load()
+    data[str(guild_id)] = {}
+    _save(data)
 
 
 def get_points(guild_id: int, user_id: int) -> int:
@@ -38,4 +46,4 @@ def get_points(guild_id: int, user_id: int) -> int:
 def get_leaderboard(guild_id: int, limit: int = 10) -> list[tuple[int, int]]:
     data = _load().get(str(guild_id), {})
     sorted_users = sorted(data.items(), key=lambda x: x[1], reverse=True)
-    return [(int(uid), pts) for uid, pts in sorted_users[:limit]]
+    return [(int(uid), pts) for uid, pts in sorted_users[:limit] if pts > 0]
