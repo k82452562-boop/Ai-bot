@@ -1,27 +1,18 @@
 import json
 import os
-import time
 
 DB_FILE = "points.json"
 CREDIT_LINE = "-# من صنع <@391638472022163456>"
 
+# تتبع اللعبة الجارية في كل روم فقط (بدون كول داون بعد الانتهاء)
 _CHANNEL_STATE: dict[int, dict] = {}
 
 
-def is_channel_busy_or_cooldown(channel_id: int, cooldown_seconds: float = 10.0) -> tuple[bool, str]:
+def is_channel_busy_or_cooldown(channel_id: int, cooldown_seconds: float = 0.0) -> tuple[bool, str]:
     state = _CHANNEL_STATE.get(channel_id)
-    if not state:
-        return False, ""
-
-    if state.get("active"):
-        return True, f"توجد لعبة جارية حالياً في هذا الروم (**{state.get('game_name', 'لعبة')}**). انتظر حتى تنتهي."
-
-    last_ended = state.get("last_ended", 0.0)
-    elapsed = time.time() - last_ended
-    if elapsed < cooldown_seconds:
-        rem = round(cooldown_seconds - elapsed, 1)
-        return True, f"يوجد كول داون بين الألعاب؛ انتظر **`{rem}` ثانية** قبل بدء لعبة جديدة."
-
+    if state and state.get("active"):
+        game_name = state.get("game_name", "لعبة")
+        return True, f"توجد لعبة جارية حالياً في هذا الروم (**{game_name}**). انتظر حتى تنتهي."
     return False, ""
 
 
@@ -29,7 +20,6 @@ def start_channel_game(channel_id: int, game_name: str) -> None:
     _CHANNEL_STATE[channel_id] = {
         "active": True,
         "game_name": game_name,
-        "last_ended": _CHANNEL_STATE.get(channel_id, {}).get("last_ended", 0.0),
     }
 
 
@@ -38,7 +28,6 @@ def end_channel_game(channel_id: int) -> None:
     _CHANNEL_STATE[channel_id] = {
         "active": False,
         "game_name": prev_name,
-        "last_ended": time.time(),
     }
 
 
