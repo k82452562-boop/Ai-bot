@@ -2,7 +2,7 @@ import json
 import os
 
 DB_FILE = "points.json"
-CREDIT_LINE = "-# من صنع <الاستاذ وهق>"
+CREDIT_LINE = "-# من صنع <@ترا ريان الي سواه>"
 
 _CHANNEL_STATE: dict[int, dict] = {}
 
@@ -11,7 +11,7 @@ def is_channel_busy(channel_id: int) -> tuple[bool, str]:
     state = _CHANNEL_STATE.get(channel_id)
     if state and state.get("active"):
         game_name = state.get("game_name", "لعبة")
-        return True, f"توجد لعبة شغالة حالياً في هذا الروم (**{game_name}**). انتظر حتى تخلص."
+        return True, f"توجد لعبة جارية حالياً في هذا الروم (**{game_name}**). انتظر حتى تنتهي."
     return False, ""
 
 
