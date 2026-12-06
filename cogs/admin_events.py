@@ -27,7 +27,7 @@ class RouletteLobbyView(discord.ui.View):
         self.started = False
 
     def build_embed(self) -> discord.Embed:
-        lines = "\n".join([f"- {p.mention}" for p in self.players]) if self.players else "- لا يوجد مشاركون بعد"
+        lines = "\n".join([f"• {p.mention}" for p in self.players]) if self.players else "• لا يوجد مشاركون بعد"
         return discord.Embed(
             title="روليت",
             description=(
@@ -49,7 +49,7 @@ class RouletteLobbyView(discord.ui.View):
             return
         self.players.append(interaction.user)
         await interaction.response.edit_message(embed=self.build_embed(), view=self)
-        await interaction.followup.send(f"تمت إضافتك للروليت.\n{CREDIT_LINE}", ephemeral=True)
+        await interaction.followup.send(f"تمت إضافتك إلى الروليت.\n{CREDIT_LINE}", ephemeral=True)
 
     @discord.ui.button(label="انسحاب", style=discord.ButtonStyle.danger)
     async def leave_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
@@ -62,7 +62,7 @@ class RouletteLobbyView(discord.ui.View):
             await interaction.response.send_message(f"لست مسجلاً في اللعبة.\n{CREDIT_LINE}", ephemeral=True)
             return
         await interaction.response.edit_message(embed=self.build_embed(), view=self)
-        await interaction.followup.send(f"تم انسحابك من اللعبة.\n{CREDIT_LINE}", ephemeral=True)
+        await interaction.followup.send(f"تم تسجيل انسحابك من اللعبة.\n{CREDIT_LINE}", ephemeral=True)
 
 
 class RouletteRoundView(discord.ui.View):
@@ -84,7 +84,7 @@ class RouletteRoundView(discord.ui.View):
             self.add_item(btn)
 
         leave_b = discord.ui.Button(
-            label="انسحب",
+            label="انسحاب",
             style=discord.ButtonStyle.danger,
             row=4,
             custom_id=f"rl_leave_{spinner.id}",
@@ -105,6 +105,7 @@ class RouletteRoundView(discord.ui.View):
                 c.disabled = True
             await interaction.response.edit_message(view=self)
             self.stop()
+
         return cb
 
     def _make_leave(self):
@@ -121,6 +122,7 @@ class RouletteRoundView(discord.ui.View):
                 c.disabled = True
             await interaction.response.edit_message(view=self)
             self.stop()
+
         return cb
 
 
@@ -174,6 +176,7 @@ class XOView(discord.ui.View):
             await interaction.response.edit_message(embed=self.build_embed(), view=self)
             if self.winner is not None:
                 self.stop()
+
         return handler
 
     def build_embed(self) -> discord.Embed:
@@ -200,7 +203,10 @@ class RPSView(discord.ui.View):
 
     async def _pick(self, interaction: discord.Interaction, val: str):
         if interaction.user.id not in (self.p1.id, self.p2.id):
-            await interaction.response.send_message(f"المباراة بين {self.p1.mention} و {self.p2.mention} فقط.\n{CREDIT_LINE}", ephemeral=True)
+            await interaction.response.send_message(
+                f"المباراة بين {self.p1.mention} و {self.p2.mention} فقط.\n{CREDIT_LINE}",
+                ephemeral=True,
+            )
             return
         self.choices[interaction.user.id] = val
         await interaction.response.send_message(f"تم تسجيل اختيارك سراً.\n{CREDIT_LINE}", ephemeral=True)
@@ -239,7 +245,7 @@ class MafiaLobbyView(discord.ui.View):
                 "**طريقة اللعب:**\n"
                 "1- شارك بالضغط على **دخول إلى اللعبة** أو اضغط **اخرج من اللعبة**.\n"
                 "2- يتم توزيع الأدوار سراً: **مافيا**، **مواطنون**، **طبيب** لحماية شخص ليلاً، و**محقق** لكشف دور لاعب.\n"
-                "3- في الليل يختار الطبيب من يحميه وتصوّت المافيا على ضحية، ثم يبدأ التصويت الجماعي بالأزرار مع خيار **تخطي** و **تلميح**.\n"
+                "3- في الليل يختار الطبيب من يحميه وتصوّت المافيا على ضحية، ثم يبدأ التصويت الجماعي بالأزرار مع خيار **تخطي** و**تلميح**.\n"
                 "4- يفوز المواطنون بطرد كل المافيا، وتفوز المافيا إذا تساوت أو تفوقت ويتم كشف جميع أعضاء المافيا.\n\n"
                 f"**اللاعبون المشاركون (`{len(self.players)}/{self.max_players}`):**\n{names}\n\n{CREDIT_LINE}"
             ),
@@ -259,12 +265,12 @@ class MafiaLobbyView(discord.ui.View):
             return
         self.players.append(interaction.user)
         await interaction.response.edit_message(embed=self.build_embed(), view=self)
-        await interaction.followup.send(f"تم دخولك للعبة، ستصلك رسالتك الخاصة عند بدء الجولة.\n{CREDIT_LINE}", ephemeral=True)
+        await interaction.followup.send(f"تم دخولك إلى اللعبة، وستصلك رسالتك الخاصة عند بدء الجولة.\n{CREDIT_LINE}", ephemeral=True)
 
     @discord.ui.button(label="اخرج من اللعبة", style=discord.ButtonStyle.danger)
     async def leave_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
         if self.started:
-            await interaction.response.send_message(f"اللعبة بدأت بالفعل.\n{CREDIT_LINE}", ephemeral=True)
+            await interaction.response.send_message(f"بدأت اللعبة بالفعل.\n{CREDIT_LINE}", ephemeral=True)
             return
         before = len(self.players)
         self.players = [p for p in self.players if p.id != interaction.user.id]
@@ -301,6 +307,7 @@ class NightActionView(discord.ui.View):
                 c.disabled = True
             await interaction.response.edit_message(view=self)
             self.stop()
+
         return handler
 
 
@@ -360,6 +367,7 @@ class MafiaVoteView(discord.ui.View):
             self.votes[target_id] = self.votes.get(target_id, 0) + 1
             self._rebuild_buttons()
             await interaction.response.edit_message(view=self)
+
         return cb
 
     async def _on_skip(self, interaction: discord.Interaction):
@@ -385,10 +393,11 @@ class MafiaVoteView(discord.ui.View):
         mafia_alive = [m for uid, m in self.alive_map.items() if self.roles_map.get(uid) == "مافيا"]
         if mafia_alive:
             picked = random.choice(mafia_alive)
-            first_ch = picked.display_name.strip()[0] if picked.display_name.strip() else "؟"
-            hint_text = f"تلميح الجولة: أحد أعضاء المافيا يبدأ اسمه بحرف **`{first_ch}`** وعدد أحرف اسمه **`{len(picked.display_name.strip())}`**."
+            clean_name = picked.display_name.strip()
+            first_ch = clean_name[0] if clean_name else "؟"
+            hint_text = f"تلميح الجولة: أحد أعضاء المافيا يبدأ اسمه بحرف **`{first_ch}`** وعدد أحرف اسمه **`{len(clean_name)}`**. "
         else:
-            hint_text = "تلميح الجولة: لا يوجد أعضاء مافيا متبقون على قيد الحياة."
+            hint_text = "تلميح الجولة: لا يوجد أعضاء مافيا متبقون على قيد الحياة. "
         await interaction.response.send_message(f"تم نشر التلميح.\n{CREDIT_LINE}", ephemeral=True)
         await interaction.channel.send(f"{hint_text}\n{CREDIT_LINE}")
 
@@ -445,7 +454,7 @@ class AdminEventsCog(commands.Cog):
         start_channel_game(interaction.channel_id, label)
         return True
 
-    @app_commands.command(name="العاب", description="عرض قائمة العاب السيرفر و العاب فردية")
+    @app_commands.command(name="العاب", description="عرض قائمة ألعاب السيرفر والألعاب الفردية")
     async def slash_games_list(self, interaction: discord.Interaction):
         server_games = [
             "روليت", "xo", "مافيا", "كراسي", "حجرة", "نرد", "عجلة",
@@ -456,9 +465,9 @@ class AdminEventsCog(commands.Cog):
             "حرف", "صحح", "ترتيب", "الوان", "ايموجي", "اكشف"
         ]
         desc = (
-            "**العاب السيرفر**\n"
+            "**ألعاب السيرفر**\n"
             + "\n".join([f"`-` {g}" for g in server_games])
-            + "\n\n**العاب فردية**\n"
+            + "\n\n**ألعاب فردية**\n"
             + "\n".join([f"`-` {g}" for g in solo_games])
             + f"\n\n{CREDIT_LINE}"
         )
@@ -585,7 +594,10 @@ class AdminEventsCog(commands.Cog):
                     await interaction.channel.send(
                         embed=discord.Embed(
                             title="فاز المواطنون",
-                            description=f"تم القضاء على جميع أعضاء المافيا (+2 نقطة لكل ناجٍ).\n\n**الأدوار:**\n{roles_lines}\n\n{CREDIT_LINE}",
+                            description=(
+                                f"تم القضاء على جميع أعضاء المافيا (+2 نقطة لكل ناجٍ).\n\n"
+                                f"**الأدوار:**\n{roles_lines}\n\n{CREDIT_LINE}"
+                            ),
                             color=0x2ECC71,
                         )
                     )
@@ -609,7 +621,7 @@ class AdminEventsCog(commands.Cog):
                     break
 
                 status_msg = await interaction.channel.send(
-                    f"جاري انتظار المافيا لاختيار شخص لقتله...\n"
+                    f"جاري انتظار المافيا لاختيار شخص لاغتياله...\n"
                     f"جاري انتظار الطبيب لاختيار شخص لحمايته...\n{CREDIT_LINE}"
                 )
 
@@ -656,7 +668,9 @@ class AdminEventsCog(commands.Cog):
                                 dm = await detective.send(f"اختر لاعباً لكشف دوره:\n{CREDIT_LINE}", view=detv)
                                 await detv.wait()
                                 if detv.chosen_id:
-                                    await detective.send(f"دور <@{detv.chosen_id}> هو: **{roles.get(detv.chosen_id, 'مواطن')}**\n{CREDIT_LINE}")
+                                    await detective.send(
+                                        f"دور <@{detv.chosen_id}> هو: **{roles.get(detv.chosen_id, 'مواطن')}**\n{CREDIT_LINE}"
+                                    )
                                 try:
                                     await dm.edit(view=detv)
                                 except Exception:
@@ -670,7 +684,11 @@ class AdminEventsCog(commands.Cog):
                     if not t.done():
                         t.cancel()
 
-                victim = all_map.get(mafia_pick_id) if mafia_pick_id and any(p.id == mafia_pick_id for p in town_alive) else random.choice(town_alive)
+                victim = (
+                    all_map.get(mafia_pick_id)
+                    if mafia_pick_id and any(p.id == mafia_pick_id for p in town_alive)
+                    else random.choice(town_alive)
+                )
                 victim_role = roles.get(victim.id, "مواطن")
 
                 if doc_pick_id == victim.id:
@@ -687,7 +705,7 @@ class AdminEventsCog(commands.Cog):
                         content=(
                             f"اختارت المافيا الشخص الذي سيتم اغتياله\n"
                             f"اختار الطبيب الشخص الذي سيحميه من اغتيال المافيا\n"
-                            f"نجحت عملية المافيا وتم إخراج {victim.mention} وهذا الشخص كان **{victim_role}**\n{CREDIT_LINE}"
+                            f"نجحت عملية المافيا وتم إخراج {victim.mention} وكان هذا الشخص **{victim_role}**\n{CREDIT_LINE}"
                         )
                     )
 
@@ -696,7 +714,9 @@ class AdminEventsCog(commands.Cog):
                 if not mafia_alive or len(mafia_alive) >= len(town_alive) or len(alive) <= 2:
                     continue
 
-                await interaction.channel.send(f"لديكم 15 ثانية للتحقق بين اللاعبين ومعرفة المافيا قبل التصويت (الجولة {round_num}).\n{CREDIT_LINE}")
+                await interaction.channel.send(
+                    f"لديكم 15 ثانية للتحقق بين اللاعبين ومعرفة المافيا قبل التصويت (الجولة {round_num}).\n{CREDIT_LINE}"
+                )
                 await asyncio.sleep(15)
 
                 vote_view = MafiaVoteView(alive, roles, seconds_left=20)
@@ -777,7 +797,11 @@ class AdminEventsCog(commands.Cog):
             return
         try:
             await interaction.response.send_message(
-                embed=discord.Embed(title="الكراسي", description=f"اكتب **`جلوس`** بأسرع وقت للفوز بنقطتين!\n\n{CREDIT_LINE}", color=0x2B2D31)
+                embed=discord.Embed(
+                    title="الكراسي",
+                    description=f"اكتب **`جلوس`** بأسرع وقت للفوز بنقطتين!\n\n{CREDIT_LINE}",
+                    color=0x2B2D31,
+                )
             )
             start = time.time()
             msg = await self.bot.wait_for(
@@ -787,7 +811,7 @@ class AdminEventsCog(commands.Cog):
             )
             elapsed = round(time.time() - start, 2)
             pts = add_points(interaction.guild.id, msg.author.id, 2)
-            await interaction.channel.send(f"جلس {msg.author.mention} في `{elapsed} ثانية` (+2 نقطة) — رصيدك: **`{pts}`**\n{CREDIT_LINE}")
+            await interaction.channel.send(f"جلس {msg.author.mention} في `{elapsed}` ثانية (+2 نقطة) — رصيدك: **`{pts}`**\n{CREDIT_LINE}")
         except asyncio.TimeoutError:
             await interaction.channel.send(f"انتهى الوقت.\n{CREDIT_LINE}")
         finally:
@@ -838,7 +862,11 @@ class AdminEventsCog(commands.Cog):
         try:
             target = random.randint(4, 6)
             await interaction.response.send_message(
-                embed=discord.Embed(title="النرد", description=f"اكتب **`نرد`** للحصول على رقم **`{target}`** أو أعلى!\n\n{CREDIT_LINE}", color=0x2B2D31)
+                embed=discord.Embed(
+                    title="النرد",
+                    description=f"اكتب **`نرد`** للحصول على رقم **`{target}`** أو أعلى!\n\n{CREDIT_LINE}",
+                    color=0x2B2D31,
+                )
             )
             msg = await self.bot.wait_for(
                 "message",
@@ -887,7 +915,11 @@ class AdminEventsCog(commands.Cog):
             spots = ["خلف الباب", "تحت الطاولة", "في الحديقة", "داخل الخزانة"]
             hidden = random.choice(spots)
             await interaction.response.send_message(
-                embed=discord.Embed(title="غميضة", description=f"اختر مكاناً من: `خلف الباب` / `تحت الطاولة` / `في الحديقة` / `داخل الخزانة`\n\n{CREDIT_LINE}", color=0x2B2D31)
+                embed=discord.Embed(
+                    title="غميضة",
+                    description=f"اختر مكاناً من: `خلف الباب` / `تحت الطاولة` / `في الحديقة` / `داخل الخزانة`\n\n{CREDIT_LINE}",
+                    color=0x2B2D31,
+                )
             )
             msg = await self.bot.wait_for(
                 "message",
@@ -897,7 +929,7 @@ class AdminEventsCog(commands.Cog):
             pts = add_points(interaction.guild.id, msg.author.id, 2)
             await interaction.channel.send(f"وجد {msg.author.mention} المكان الصحيح (**{hidden}**) (+2 نقطة) — رصيدك: **`{pts}`**\n{CREDIT_LINE}")
         except asyncio.TimeoutError:
-            await interaction.channel.send(f"انتهى الوقت. المكان كان: **`{hidden}`**\n{CREDIT_LINE}")
+            await interaction.channel.send(f"انتهى الوقت. المكان كان: **{hidden}**\n{CREDIT_LINE}")
         finally:
             end_channel_game(interaction.channel_id)
 
@@ -925,7 +957,7 @@ class AdminEventsCog(commands.Cog):
             pts = add_points(interaction.guild.id, msg.author.id, 2)
             await interaction.channel.send(f"مطابقة صحيحة من {msg.author.mention} (+2 نقطة) — رصيدك: **`{pts}`**\n{CREDIT_LINE}")
         except asyncio.TimeoutError:
-            await interaction.channel.send(f"انتهى الوقت. المطلوب كان: **`{target_replica}`**\n{CREDIT_LINE}")
+            await interaction.channel.send(f"انتهى الوقت. المطلوب كان: `{target_replica}`\n{CREDIT_LINE}")
         finally:
             end_channel_game(interaction.channel_id)
 
@@ -947,7 +979,7 @@ class AdminEventsCog(commands.Cog):
             pts = add_points(interaction.guild.id, msg.author.id, 2)
             await interaction.channel.send(f"إجابة صحيحة من {msg.author.mention} (**{ans}**) (+2 نقطة) — رصيدك: **`{pts}`**\n{CREDIT_LINE}")
         except asyncio.TimeoutError:
-            await interaction.channel.send(f"انتهى الوقت. الناتج كان: **`{ans}`**\n{CREDIT_LINE}")
+            await interaction.channel.send(f"انتهى الوقت. الناتج كان: **{ans}**\n{CREDIT_LINE}")
         finally:
             end_channel_game(interaction.channel_id)
 
@@ -959,7 +991,11 @@ class AdminEventsCog(commands.Cog):
         try:
             target = next_unique_word()
             await interaction.response.send_message(
-                embed=discord.Embed(title="رسمة", description=f"صف أو ارسم **`{target}`** بالرموز أو الكلمات خلال 25 ثانية!\n\n{CREDIT_LINE}", color=0x2B2D31)
+                embed=discord.Embed(
+                    title="رسمة",
+                    description=f"صف أو ارسم **`{target}`** بالرموز أو الكلمات خلال 25 ثانية!\n\n{CREDIT_LINE}",
+                    color=0x2B2D31,
+                )
             )
             msg = await self.bot.wait_for(
                 "message",
@@ -981,7 +1017,11 @@ class AdminEventsCog(commands.Cog):
         try:
             target = next_unique_word()
             await interaction.response.send_message(
-                embed=discord.Embed(title="كلمة", description=f"أول من يكتب كلمة **`{target}`** يفوز بنقطة!\n\n{CREDIT_LINE}", color=0x2B2D31)
+                embed=discord.Embed(
+                    title="كلمة",
+                    description=f"أول من يكتب كلمة **`{target}`** يفوز بنقطة!\n\n{CREDIT_LINE}",
+                    color=0x2B2D31,
+                )
             )
             msg = await self.bot.wait_for(
                 "message",
@@ -991,7 +1031,7 @@ class AdminEventsCog(commands.Cog):
             pts = add_points(interaction.guild.id, msg.author.id, 1)
             await interaction.channel.send(f"فاز {msg.author.mention} (**{target}**) — رصيدك: **`{pts}`**\n{CREDIT_LINE}")
         except asyncio.TimeoutError:
-            await interaction.channel.send(f"انتهى الوقت. الكلمة كانت: **`{target}`**\n{CREDIT_LINE}")
+            await interaction.channel.send(f"انتهى الوقت. الكلمة كانت: **{target}**\n{CREDIT_LINE}")
         finally:
             end_channel_game(interaction.channel_id)
 
@@ -1001,7 +1041,10 @@ class AdminEventsCog(commands.Cog):
     async def slash_giveaway(self, interaction: discord.Interaction, المدة: str, الفائزون: int, الجائزة: str):
         seconds = parse_duration(المدة)
         if not seconds or الفائزون < 1:
-            await interaction.response.send_message(f"صيغة المدة غير صحيحة. مثال: `30s` أو `10m` أو `2h`.\n{CREDIT_LINE}", ephemeral=True)
+            await interaction.response.send_message(
+                f"صيغة المدة غير صحيحة. مثال: `30s` أو `10m` أو `2h`.\n{CREDIT_LINE}",
+                ephemeral=True,
+            )
             return
 
         end_ts = int(time.time()) + seconds
