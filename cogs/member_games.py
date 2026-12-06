@@ -15,6 +15,11 @@ from generators import (
 )
 
 
+def _anti_copy_text(text: str) -> str:
+    # إدراج فاصل غير مرئي بين الأحرف لمنع النسخ المباشر ككلمة جاهزة
+    return "\u200b\u200c".join(list(text))
+
+
 class ButtonTargetView(discord.ui.View):
     def __init__(self, target_label: str):
         super().__init__(timeout=20)
@@ -42,7 +47,10 @@ class ButtonTargetView(discord.ui.View):
                 await interaction.response.send_message(f"انتهت الجولة.\n{CREDIT_LINE}", ephemeral=True)
                 return
             if chosen != self.target_label:
-                await interaction.response.send_message(f"ليس هذا الزر، ابحث عن **{self.target_label}**.\n{CREDIT_LINE}", ephemeral=True)
+                await interaction.response.send_message(
+                    f"ليس هذا الزر، ابحث عن **{self.target_label}**.\n{CREDIT_LINE}",
+                    ephemeral=True,
+                )
                 return
 
             self.winner = interaction.user
@@ -55,7 +63,7 @@ class ButtonTargetView(discord.ui.View):
             embed = discord.Embed(
                 title="تحدي الزر",
                 description=(
-                    f"فاز {interaction.user.mention} بسرعة `{elapsed} ثانية`\n"
+                    f"فاز {interaction.user.mention} بسرعة `{elapsed}` ثانية\n"
                     f"رصيدك الحالي: **`{pts}`**\n\n{CREDIT_LINE}"
                 ),
                 color=0x2B2D31,
@@ -86,7 +94,11 @@ class MemberGamesCog(commands.Cog):
             target = "الهدف"
             view = ButtonTargetView(target)
             msg = await ctx.send(
-                embed=discord.Embed(title="تحدي الزر", description=f"اضغط على زر **`{target}`** بأسرع وقت!\n\n{CREDIT_LINE}", color=0x1E1F22),
+                embed=discord.Embed(
+                    title="تحدي الزر",
+                    description=f"اضغط على زر **`{target}`** بأسرع وقت!\n\n{CREDIT_LINE}",
+                    color=0x1E1F22,
+                ),
                 view=view,
             )
             await view.wait()
@@ -99,15 +111,15 @@ class MemberGamesCog(commands.Cog):
 
     @commands.command(name="اسرع", aliases=["fast"])
     async def fast_cmd(self, ctx):
-        if not await self._acquire(ctx, "اسرع"):
+        if not await self._acquire(ctx, "أسرع"):
             return
         try:
             word = next_unique_word()
-            hidden = "\u200b".join(word)
+            display_word = _anti_copy_text(word)
             await ctx.send(
                 embed=discord.Embed(
                     title="أسرع كتابة",
-                    description=f"اكتب الكلمة التالية بدقة وأسرع وقت:\n\n**`{hidden}`**\n\n{CREDIT_LINE}",
+                    description=f"اكتب الكلمة التالية بدقة وأسرع وقت:\n\n**{display_word}**\n\n{CREDIT_LINE}",
                     color=0x1E1F22,
                 )
             )
@@ -119,9 +131,9 @@ class MemberGamesCog(commands.Cog):
             )
             elapsed = round(time.time() - start, 2)
             pts = add_points(ctx.guild.id, msg.author.id, 1)
-            await ctx.send(f"فاز {msg.author.mention} في `{elapsed} ثانية` — نقاطك: **`{pts}`**\n{CREDIT_LINE}")
+            await ctx.send(f"فاز {msg.author.mention} في `{elapsed}` ثانية — نقاطك: **`{pts}`**\n{CREDIT_LINE}")
         except asyncio.TimeoutError:
-            await ctx.send(f"انتهى الوقت. الكلمة الصحيحة: **`{word}`**\n{CREDIT_LINE}")
+            await ctx.send(f"انتهى الوقت. الكلمة الصحيحة كانت: **{word}**\n{CREDIT_LINE}")
         finally:
             end_channel_game(ctx.channel.id)
 
@@ -135,19 +147,23 @@ class MemberGamesCog(commands.Cog):
             await ctx.send(
                 embed=discord.Embed(
                     title="تفكيك الكلمات",
-                    description=f"ضع مسافة بين كل حرف في الكلمة التالية:\n\n**`{word}`**\n\n{CREDIT_LINE}",
+                    description=f"ضع مسافة بين كل حرف في الكلمة التالية:\n\n**{_anti_copy_text(word)}**\n\n{CREDIT_LINE}",
                     color=0x1E1F22,
                 )
             )
             msg = await self.bot.wait_for(
                 "message",
                 timeout=25.0,
-                check=lambda m: m.channel.id == ctx.channel.id and not m.author.bot and " ".join(m.content.strip().split()) == expected,
+                check=lambda m: (
+                    m.channel.id == ctx.channel.id
+                    and not m.author.bot
+                    and " ".join(m.content.strip().split()) == expected
+                ),
             )
             pts = add_points(ctx.guild.id, msg.author.id, 1)
             await ctx.send(f"تفكيك صحيح من {msg.author.mention} — نقاطك: **`{pts}`**\n{CREDIT_LINE}")
         except asyncio.TimeoutError:
-            await ctx.send(f"انتهى الوقت. التفكيك الصحيح: **`{expected}`**\n{CREDIT_LINE}")
+            await ctx.send(f"انتهى الوقت. التفكيك الصحيح كان: **{expected}**\n{CREDIT_LINE}")
         finally:
             end_channel_game(ctx.channel.id)
 
@@ -161,7 +177,7 @@ class MemberGamesCog(commands.Cog):
             await ctx.send(
                 embed=discord.Embed(
                     title="دمج الحروف",
-                    description=f"ادمج الحروف التالية في كلمة واحدة:\n\n**`{spaced}`**\n\n{CREDIT_LINE}",
+                    description=f"ادمج الحروف التالية في كلمة واحدة:\n\n**{spaced}**\n\n{CREDIT_LINE}",
                     color=0x1E1F22,
                 )
             )
@@ -173,13 +189,13 @@ class MemberGamesCog(commands.Cog):
             pts = add_points(ctx.guild.id, msg.author.id, 1)
             await ctx.send(f"دمج صحيح من {msg.author.mention} — نقاطك: **`{pts}`**\n{CREDIT_LINE}")
         except asyncio.TimeoutError:
-            await ctx.send(f"انتهى الوقت. الكلمة هي: **`{word}`**\n{CREDIT_LINE}")
+            await ctx.send(f"انتهى الوقت. الكلمة كانت: **{word}**\n{CREDIT_LINE}")
         finally:
             end_channel_game(ctx.channel.id)
 
     @commands.command(name="اعلام", aliases=["flags", "علم"])
     async def flags_cmd(self, ctx):
-        if not await self._acquire(ctx, "اعلام"):
+        if not await self._acquire(ctx, "أعلام"):
             return
         try:
             flag_emoji, country = next_unique_flag()
@@ -198,7 +214,7 @@ class MemberGamesCog(commands.Cog):
             pts = add_points(ctx.guild.id, msg.author.id, 1)
             await ctx.send(f"إجابة صحيحة من {msg.author.mention} (**{country}**) — نقاطك: **`{pts}`**\n{CREDIT_LINE}")
         except asyncio.TimeoutError:
-            await ctx.send(f"انتهى الوقت. الدولة هي: **`{country}`**\n{CREDIT_LINE}")
+            await ctx.send(f"انتهى الوقت. الدولة كانت: **{country}**\n{CREDIT_LINE}")
         finally:
             end_channel_game(ctx.channel.id)
 
@@ -212,7 +228,7 @@ class MemberGamesCog(commands.Cog):
             await ctx.send(
                 embed=discord.Embed(
                     title="عكس الكلمات",
-                    description=f"اكتب الكلمة معكوسة من النهاية للبداية:\n\n**`{word}`**\n\n{CREDIT_LINE}",
+                    description=f"اكتب الكلمة معكوسة من النهاية إلى البداية:\n\n**{_anti_copy_text(word)}**\n\n{CREDIT_LINE}",
                     color=0x1E1F22,
                 )
             )
@@ -224,7 +240,7 @@ class MemberGamesCog(commands.Cog):
             pts = add_points(ctx.guild.id, msg.author.id, 1)
             await ctx.send(f"عكس صحيح من {msg.author.mention} — نقاطك: **`{pts}`**\n{CREDIT_LINE}")
         except asyncio.TimeoutError:
-            await ctx.send(f"انتهى الوقت. الكلمة المعكوسة: **`{rev}`**\n{CREDIT_LINE}")
+            await ctx.send(f"انتهى الوقت. الكلمة المعكوسة كانت: **{rev}**\n{CREDIT_LINE}")
         finally:
             end_channel_game(ctx.channel.id)
 
@@ -254,7 +270,7 @@ class MemberGamesCog(commands.Cog):
             pts = add_points(ctx.guild.id, msg.author.id, 1)
             await ctx.send(f"إجابة صحيحة من {msg.author.mention} (**{msg.content.strip()}**) — نقاطك: **`{pts}`**\n{CREDIT_LINE}")
         except asyncio.TimeoutError:
-            await ctx.send(f"انتهى الوقت ولم يكتب أحد كلمة تبدأ بحرف `{target_char}`\n{CREDIT_LINE}")
+            await ctx.send(f"انتهى الوقت ولم يكتب أحد كلمة تبدأ بحرف `{target_char}`.\n{CREDIT_LINE}")
         finally:
             end_channel_game(ctx.channel.id)
 
@@ -267,7 +283,7 @@ class MemberGamesCog(commands.Cog):
             await ctx.send(
                 embed=discord.Embed(
                     title="تصحيح الإملاء",
-                    description=f"صحح الخطأ في الكلمة التالية:\n\n**`{wrong_w}`**\n\n{CREDIT_LINE}",
+                    description=f"صحح الخطأ في الكلمة التالية:\n\n**{wrong_w}**\n\n{CREDIT_LINE}",
                     color=0x1E1F22,
                 )
             )
@@ -279,7 +295,7 @@ class MemberGamesCog(commands.Cog):
             pts = add_points(ctx.guild.id, msg.author.id, 1)
             await ctx.send(f"تصحيح صحيح من {msg.author.mention} (**{right_w}**) — نقاطك: **`{pts}`**\n{CREDIT_LINE}")
         except asyncio.TimeoutError:
-            await ctx.send(f"انتهى الوقت. الكتابة الصحيحة: **`{right_w}`**\n{CREDIT_LINE}")
+            await ctx.send(f"انتهى الوقت. الكتابة الصحيحة كانت: **{right_w}**\n{CREDIT_LINE}")
         finally:
             end_channel_game(ctx.channel.id)
 
@@ -298,7 +314,7 @@ class MemberGamesCog(commands.Cog):
             await ctx.send(
                 embed=discord.Embed(
                     title="ترتيب الحروف",
-                    description=f"أعد ترتيب الحروف التالية لتكوين الكلمة:\n\n**`{scrambled}`**\n\n{CREDIT_LINE}",
+                    description=f"أعد ترتيب الحروف التالية لتكوين الكلمة:\n\n**{scrambled}**\n\n{CREDIT_LINE}",
                     color=0x1E1F22,
                 )
             )
@@ -310,13 +326,13 @@ class MemberGamesCog(commands.Cog):
             pts = add_points(ctx.guild.id, msg.author.id, 1)
             await ctx.send(f"ترتيب صحيح من {msg.author.mention} (**{word}**) — نقاطك: **`{pts}`**\n{CREDIT_LINE}")
         except asyncio.TimeoutError:
-            await ctx.send(f"انتهى الوقت. الكلمة الصحيحة: **`{word}`**\n{CREDIT_LINE}")
+            await ctx.send(f"انتهى الوقت. الكلمة الصحيحة كانت: **{word}**\n{CREDIT_LINE}")
         finally:
             end_channel_game(ctx.channel.id)
 
     @commands.command(name="الوان", aliases=["colors"])
     async def colors_cmd(self, ctx):
-        if not await self._acquire(ctx, "الوان"):
+        if not await self._acquire(ctx, "ألوان"):
             return
         try:
             color_icon, color_name = next_unique_color()
@@ -335,13 +351,13 @@ class MemberGamesCog(commands.Cog):
             pts = add_points(ctx.guild.id, msg.author.id, 1)
             await ctx.send(f"إجابة صحيحة من {msg.author.mention} (**{color_name}**) — نقاطك: **`{pts}`**\n{CREDIT_LINE}")
         except asyncio.TimeoutError:
-            await ctx.send(f"انتهى الوقت. اللون كان: **`{color_name}`**\n{CREDIT_LINE}")
+            await ctx.send(f"انتهى الوقت. اللون كان: **{color_name}**\n{CREDIT_LINE}")
         finally:
             end_channel_game(ctx.channel.id)
 
     @commands.command(name="ايموجي", aliases=["emoji"])
     async def emoji_cmd(self, ctx):
-        if not await self._acquire(ctx, "ايموجي"):
+        if not await self._acquire(ctx, "إيموجي"):
             return
         try:
             icons, answer = next_unique_emoji()
@@ -360,7 +376,7 @@ class MemberGamesCog(commands.Cog):
             pts = add_points(ctx.guild.id, msg.author.id, 2)
             await ctx.send(f"إجابة صحيحة من {msg.author.mention} (**{answer}**) (+2 نقطة) — رصيدك: **`{pts}`**\n{CREDIT_LINE}")
         except asyncio.TimeoutError:
-            await ctx.send(f"انتهى الوقت. الحل: **`{answer}`**\n{CREDIT_LINE}")
+            await ctx.send(f"انتهى الوقت. الحل كان: **{answer}**\n{CREDIT_LINE}")
         finally:
             end_channel_game(ctx.channel.id)
 
@@ -385,13 +401,13 @@ class MemberGamesCog(commands.Cog):
             pts = add_points(ctx.guild.id, msg.author.id, 2)
             await ctx.send(f"إجابة صحيحة من {msg.author.mention} (**{answer}**) (+2 نقطة) — رصيدك: **`{pts}`**\n{CREDIT_LINE}")
         except asyncio.TimeoutError:
-            await ctx.send(f"انتهى الوقت. الكلمة هي: **`{answer}`**\n{CREDIT_LINE}")
+            await ctx.send(f"انتهى الوقت. الكلمة كانت: **{answer}**\n{CREDIT_LINE}")
         finally:
             end_channel_game(ctx.channel.id)
 
     @commands.command(name="قنبله", aliases=["bomb"])
     async def bomb_cmd(self, ctx):
-        if not await self._acquire(ctx, "قنبله"):
+        if not await self._acquire(ctx, "قنبلة"):
             return
         try:
             secret_code = str(random.randint(10, 99))
@@ -411,7 +427,7 @@ class MemberGamesCog(commands.Cog):
             pts = add_points(ctx.guild.id, msg.author.id, 2)
             await ctx.send(f"تم إبطال القنبلة بواسطة {msg.author.mention} (+2 نقطة) — رصيدك: **`{pts}`**\n{CREDIT_LINE}")
         except asyncio.TimeoutError:
-            await ctx.send(f"انفجرت القنبلة! الرمز كان **`{secret_code}`**\n{CREDIT_LINE}")
+            await ctx.send(f"انفجرت القنبلة! الرمز كان: **`{secret_code}`**\n{CREDIT_LINE}")
         finally:
             end_channel_game(ctx.channel.id)
 
@@ -436,7 +452,7 @@ class MemberGamesCog(commands.Cog):
             pts = add_points(ctx.guild.id, msg.author.id, 1)
             await ctx.send(f"إجابة صحيحة من {msg.author.mention} (**{ans}**) — نقاطك: **`{pts}`**\n{CREDIT_LINE}")
         except asyncio.TimeoutError:
-            await ctx.send(f"انتهى الوقت. الناتج: **`{ans}`**\n{CREDIT_LINE}")
+            await ctx.send(f"انتهى الوقت. الناتج كان: **{ans}**\n{CREDIT_LINE}")
         finally:
             end_channel_game(ctx.channel.id)
 
