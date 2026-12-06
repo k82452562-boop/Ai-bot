@@ -9,7 +9,7 @@ intents.message_content = True
 intents.members = True
 
 
-class FizboArcadeBot(commands.Bot):
+class ArcadeHubBot(commands.Bot):
     def __init__(self):
         super().__init__(command_prefix="-", intents=intents, help_command=None)
 
@@ -19,7 +19,7 @@ class FizboArcadeBot(commands.Bot):
         await self.tree.sync()
 
 
-bot = FizboArcadeBot()
+bot = ArcadeHubBot()
 
 
 @bot.event
@@ -30,18 +30,17 @@ async def on_ready():
 @bot.command(name="شرح", aliases=["guide", "info"])
 async def explain_cmd(ctx):
     embed = discord.Embed(
-        title="الشرح الكامل لنظام البوت والفعاليات",
+        title="الشرح الكامل للنظام",
         description=(
-            "مرحباً بك. البوت يعمل ببريفكس **`-`** للألعاب الفردية وبأوامر **`/`** لألعاب السيرفر والقيفاواي:\n\n"
-            "**1. العاب فردية (بالبريفكس `-`):**\n"
+            "**العاب فردية (بالبريفكس `-`):**\n"
             "`-` زر | `-` اسرع | `-` فكك | `-` ادمج | `-` اعلام | `-` اعكس\n"
             "`-` حرف | `-` صحح | `-` ترتيب | `-` الوان | `-` ايموجي | `-` اكشف\n"
             "بالإضافة إلى `-قنبله` و `-حساب`.\n\n"
-            "**2. العاب السيرفر والقيفاواي (بالسلاش `/` للأدمن ستريتر):**\n"
+            "**العاب السيرفر والقيفاواي (بالسلاش `/` للأدمن ستريتر):**\n"
             "`/روليت` | `/xo` | `/مافيا` | `/كراسي` | `/حجرة` | `/نرد` | `/عجلة`\n"
             "`/hotxo` | `/غميضة` | `/ريبلكا` | `/خمن` | `/رسمة` | `/كلمة` | `/قيفاواي` | `/العاب`\n\n"
-            "**3. النقاط والقواعد:**\n"
-            "• يوجد كول داون **10 ثوانٍ** بين كل لعبة ولا تتكرر رسائل الألعاب.\n"
+            "**النقاط:**\n"
+            "• لا يمكن بدء لعبة جديدة في نفس الروم حتى تنتهي اللعبة الحالية.\n"
             "• `-نقاطي` / `/نقاطي` لعرض رصيدك، و `-توب` / `/توب` لعرض المتصدرين.\n\n"
             f"{CREDIT_LINE}"
         ),
@@ -54,7 +53,7 @@ async def explain_cmd(ctx):
 async def points_dot_cmd(ctx, member: discord.Member | None = None):
     target = member or ctx.author
     pts = get_points(ctx.guild.id, target.id)
-    await ctx.send(f"رصيد {target.mention} من النقاط: **`{pts}`**\n{CREDIT_LINE}")
+    await ctx.send(f"رصيد {target.mention}: **`{pts}`**\n{CREDIT_LINE}")
 
 
 @bot.command(name="توب", aliases=["top"])
@@ -64,12 +63,7 @@ async def top_dot_cmd(ctx):
         await ctx.send(f"لا توجد نقاط مسجلة حالياً.\n{CREDIT_LINE}")
         return
     lines = [f"`#{i + 1}` <@{uid}> — **`{pts}` نقطة**" for i, (uid, pts) in enumerate(top_users)]
-    embed = discord.Embed(
-        title="أعلى المتصدرين",
-        description="\n".join(lines) + f"\n\n{CREDIT_LINE}",
-        color=0x1E1F22,
-    )
-    await ctx.send(embed=embed)
+    await ctx.send(embed=discord.Embed(title="أعلى المتصدرين", description="\n".join(lines) + f"\n\n{CREDIT_LINE}", color=0x1E1F22))
 
 
 @app_commands.command(name="نقاطي", description="عرض رصيد نقاطك أو نقاط عضو آخر")
@@ -86,12 +80,7 @@ async def slash_top(interaction: discord.Interaction):
         await interaction.response.send_message(f"لا توجد نقاط مسجلة حتى الآن.\n{CREDIT_LINE}", ephemeral=True)
         return
     lines = [f"`#{i + 1}` <@{uid}> — **`{pts}` نقطة**" for i, (uid, pts) in enumerate(top_users)]
-    embed = discord.Embed(
-        title="قائمة المتصدرين",
-        description="\n".join(lines) + f"\n\n{CREDIT_LINE}",
-        color=0x1E1F22,
-    )
-    await interaction.response.send_message(embed=embed)
+    await interaction.response.send_message(embed=discord.Embed(title="قائمة المتصدرين", description="\n".join(lines) + f"\n\n{CREDIT_LINE}", color=0x1E1F22), ephemeral=True)
 
 
 bot.tree.add_command(slash_points)
