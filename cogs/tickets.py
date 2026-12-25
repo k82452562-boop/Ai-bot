@@ -24,66 +24,199 @@ def transcript_file(channel_id):
         lines.append(f"[{ev['created_at']}] {ev['event_type']} | actor={actor} | {ev['details']}")
     rating=db.get_rating(channel_id)
     lines += ["", f"التقييم النهائي: {rating['score']}/5" if rating else "التقييم النهائي: لم يتم التقييم"]
-    return discord.File(io.BytesIO("\\n".join(lines).encode("utf-8")),
+    return discord.File(io.BytesIO("\n".join(lines).encode("utf-8")),
                         filename=f"ticket-{channel_id}-complete-log.txt")
 
 class TicketTypeModal(discord.ui.Modal, title="إضافة نوع تذكرة"):
-    name=discord.ui.TextInput(label="اسم التذكرة",max_length=80,placeholder="الدعم الفني")
-    description=discord.ui.TextInput(label="الوصف الظاهر للأعضاء",style=discord.TextStyle.paragraph,max_length=300)
-    emoji=discord.ui.TextInput(label="الإيموجي",max_length=32,default="🎫",required=False)
-    points=discord.ui.TextInput(label="نقاط الموظف عند الإغلاق",max_length=3,default="1")
-    def __init__(self, cog): super().__init__(); self.cog=cog
+    name = discord.ui.TextInput(label="اسم النوع", max_length=80, placeholder="الدعم الفني")
+    description = discord.ui.TextInput(label="الوصف الظاهر للأعضاء", style=discord.TextStyle.paragraph, max_length=300, required=False)
+    emoji = discord.ui.TextInput(label="الإيموجي", max_length=32, default="🎫", required=False)
+
+    def __init__(self, cog):
+        super().__init__()
+        self.cog = cog
+
     async def on_submit(self, interaction):
-        try: pts=max(0,min(100,int(self.points.value or 1)))
-        except ValueError: pts=1
         await interaction.response.send_message(
-            "اختر الكاتجوري الذي تُنشأ داخله التذاكر، ثم رتبة الموظفين المسؤولة:",
-            view=TypeConfigView(self.cog, interaction.guild_id,
-                                self.name.value,self.description.value,self.emoji.value or "🎫",pts),
+            "حدد كاتجوري إنشاء التذاكر ورتبة الفريق المسؤولة، ثم اضغط حفظ النوع.",
+            view=TypeConfigView(self.cog, interaction.guild, self.name.value.strip(),
+                                self.description.value.strip(), self.emoji.value.strip() or "🎫"),
             ephemeral=True)
 
+
+class EditTicketTypeModal(discord.ui.Modal, title="تعديل بيانات نوع التذكرة"):
+    name = discord.ui.TextInput(label="اسم النوع", max_length=80)
+    description = discord.ui.TextInput(label="الوصف الظاهر للأعضاء", style=discord.TextStyle.paragraph, max_length=300, required=False)
+    emoji = discord.ui.TextInput(label="الإيموجي", max_length=32, required=False)
+
+    def __init__(self, cog, ticket_type):
+        super().__init__()
+        self.cog = cog
+        self.type_id = ticket_type["id"]
+        self.name.default = ticket_type["name"]
+        self.description.default = ticket_type["description"] or ""
+        self.emoji.default = ticket_type["emoji"] or "🎫"
+
+    async def on_submit(self, interaction):
+        t = db.get_type(self.type_id)
+        if not t or t["guild_id"] != interaction.guild_id:
+            return await interaction.response.send_message("نوع التذكرة غير موجود.", ephemeral=True)
+        db.update_type(self.type_id, name=self.name.value.strip(),
+                       description=self.description.value.strip(), emoji=self.emoji.value.strip() or "🎫")
+        await interaction.response.send_message(
+            "تم تحديث الاسم والوصف والإيموجي. تقدر الآن تعديل الكاتجوري والرتبة من الزر التالي.",
+            view=TypeConfigView(self.cog, interaction.guild, self.name.value.strip(),
+                                self.description.value.strip(), self.emoji.value.strip() or "🎫",
+                                type_id=self.type_id), ephemeral=True)
+
+
 class TypeConfigView(discord.ui.View):
-    def __init__(self,cog,guild_id,name,description,emoji,points):
-        super().__init__(timeout=180)
-        self.cog=cog; self.guild_id=guild_id; self.name=name; self.description=description; self.emoji=emoji; self.points=points
-        self.add_item(CategoryPicker(self)); self.add_item(RolePicker(self))
-    async def finish(self, interaction):
-        if not hasattr(self,"category_id") or not hasattr(self,"role_id"):
-            await interaction.response.send_message("حدد الكاتجوري والرتبة أولاً.",ephemeral=True); return
-        tid=db.add_type(self.guild_id,self.name,self.description,self.emoji,self.category_id,self.role_id,self.points)
-        await interaction.response.send_message(f"تمت إضافة نوع التذكرة **{self.name}** (رقم {tid}).",ephemeral=True)
+    def __init__(self, cog, guild, name, description, emoji, type_id=None):
+        super().__init__(timeout=240)
+        self.cog, self.guild = cog, guild
+        self.guild_id, self.name, self.description, self.emoji = guild.id, name, description, emoji
+        self.type_id = type_id
+        categories = list(guild.categories)[:25]
+        roles = [r for r in guild.roles if not r.is_default and not r.is_bot_managed()][-25:]
+        self.category_id = None
+        self.role_id = None
+        if type_id:
+            existing = db.get_type(type_id)
+            if existing:
+                self.category_id = existing["category_id"]
+                self.role_id = existing["staff_role_id"]
+        self.add_item(CategoryPicker(self, categories))
+        self.add_item(RolePicker(self, roles))
+
+    @discord.ui.button(label="حفظ النوع", style=discord.ButtonStyle.success, emoji="💾", row=2)
+    async def save(self, interaction, button):
+        if not is_manager(interaction.user):
+            return await interaction.response.send_message("ليس لديك صلاحية.", ephemeral=True)
+        if self.category_id is None or self.role_id is None:
+            return await interaction.response.send_message("حدد الكاتجوري ورتبة الفريق قبل الحفظ.", ephemeral=True)
+        category = self.guild.get_channel(self.category_id)
+        role = self.guild.get_role(self.role_id)
+        if not isinstance(category, discord.CategoryChannel) or role is None:
+            return await interaction.response.send_message("الكاتجوري أو الرتبة لم تعد موجودة. أعد الاختيار.", ephemeral=True)
+        if self.type_id:
+            db.update_type(self.type_id, category_id=self.category_id, staff_role_id=self.role_id)
+            msg = f"تم تحديث نوع **{self.name}**. الفريق المسؤول: {role.mention}."
+        else:
+            tid = db.add_type(self.guild_id, self.name, self.description, self.emoji,
+                              self.category_id, self.role_id)
+            msg = f"تمت إضافة نوع **{self.name}** بنجاح (ID: `{tid}`). الفريق المسؤول: {role.mention}."
+        await interaction.response.edit_message(content=msg, view=None)
         self.stop()
 
+
 class CategoryPicker(discord.ui.Select):
-    def __init__(self,parent):
-        self.parent=parent
-        # categories are populated at interaction time by guild cache
-        super().__init__(placeholder="اختر كاتجوري التذاكر",min_values=1,max_values=1,
-                         options=[discord.SelectOption(label="تحميل الكاتجوري من السيرفر",value="load")])
-    async def callback(self,interaction):
-        cats=[c for c in interaction.guild.categories]
-        if not cats:
-            await interaction.response.send_message("لا توجد كاتجوريات في السيرفر.",ephemeral=True); return
-        self.options=[discord.SelectOption(label=c.name[:100],value=str(c.id)) for c in cats[:25]]
-        if self.values[0]=="load":
-            await interaction.response.edit_message(content="اختر الكاتجوري من القائمة:",view=self.view); return
-        self.parent.category_id=int(self.values[0])
-        await interaction.response.send_message(f"تم تحديد الكاتجوري: **{interaction.guild.get_channel(self.parent.category_id).name}**",ephemeral=True)
+    def __init__(self, parent, categories):
+        self.parent = parent
+        options = [discord.SelectOption(label=c.name[:100], value=str(c.id),
+                                        default=(c.id == parent.category_id)) for c in categories]
+        if not options:
+            options = [discord.SelectOption(label="لا توجد كاتجوريات", value="0", default=True)]
+        super().__init__(placeholder="1) اختر كاتجوري التذاكر", min_values=1, max_values=1,
+                         options=options, row=0)
+
+    async def callback(self, interaction):
+        self.parent.category_id = int(self.values[0])
+        await interaction.response.defer(ephemeral=True)
+
 
 class RolePicker(discord.ui.Select):
-    def __init__(self,parent):
-        self.parent=parent
-        super().__init__(placeholder="اختر رتبة فريق التكت",min_values=1,max_values=1,
-                         options=[discord.SelectOption(label="تحميل الرتب من السيرفر",value="load")])
-    async def callback(self,interaction):
-        roles=[r for r in interaction.guild.roles if not r.is_default and not r.is_bot_managed()]
-        if not roles:
-            await interaction.response.send_message("لا توجد رتب متاحة.",ephemeral=True); return
-        self.options=[discord.SelectOption(label=r.name[:100],value=str(r.id)) for r in roles[-25:]]
-        if self.values[0]=="load":
-            await interaction.response.edit_message(content="اختر رتبة فريق التكت:",view=self.view); return
-        self.parent.role_id=int(self.values[0])
-        await interaction.response.send_message(f"تم تحديد الرتبة: <@&{self.parent.role_id}>",ephemeral=True)
+    def __init__(self, parent, roles):
+        self.parent = parent
+        options = [discord.SelectOption(label=r.name[:100], value=str(r.id),
+                                        default=(r.id == parent.role_id)) for r in roles]
+        if not options:
+            options = [discord.SelectOption(label="لا توجد رتب متاحة", value="0", default=True)]
+        super().__init__(placeholder="2) اختر رتبة الفريق التي تستلم هذا النوع", min_values=1,
+                         max_values=1, options=options, row=1)
+
+    async def callback(self, interaction):
+        self.parent.role_id = int(self.values[0])
+        await interaction.response.defer(ephemeral=True)
+
+
+class TypeActionSelect(discord.ui.Select):
+    def __init__(self, cog, guild_id, action):
+        self.cog, self.guild_id, self.action = cog, guild_id, action
+        types = db.list_types(guild_id)
+        options = [discord.SelectOption(label=t["name"][:100], description=(t["description"] or "بدون وصف")[:100],
+                                        value=str(t["id"])) for t in types[:25]]
+        if not options:
+            options = [discord.SelectOption(label="لا توجد أنواع", value="0")]
+        super().__init__(placeholder="اختر نوع التذكرة", min_values=1, max_values=1, options=options)
+
+    async def callback(self, interaction):
+        tid = int(self.values[0])
+        t = db.get_type(tid)
+        if not t or t["guild_id"] != interaction.guild_id:
+            return await interaction.response.send_message("النوع غير موجود.", ephemeral=True)
+        if self.action == "edit":
+            await interaction.response.send_modal(EditTicketTypeModal(self.cog, t))
+        elif self.action == "delete":
+            db.delete_type(tid, interaction.guild_id)
+            await interaction.response.send_message(f"تم حذف نوع **{t['name']}**. التذاكر القديمة لا تتأثر.", ephemeral=True)
+        elif self.action == "toggle":
+            db.update_type(tid, enabled=0 if t["enabled"] else 1)
+            await interaction.response.send_message(
+                f"تم {'تفعيل' if not t['enabled'] else 'تعطيل'} نوع **{t['name']}**.", ephemeral=True)
+
+
+class TypeActionView(discord.ui.View):
+    def __init__(self, cog, guild_id, action):
+        super().__init__(timeout=120)
+        self.add_item(TypeActionSelect(cog, guild_id, action))
+
+
+class PanelSettingsModal(discord.ui.Modal, title="تخصيص لوحة التذاكر"):
+    title_text = discord.ui.TextInput(label="العنوان الخارجي", max_length=250)
+    description_text = discord.ui.TextInput(label="الوصف الظاهر للأعضاء قبل فتح التذكرة",
+                                            style=discord.TextStyle.paragraph, max_length=4000)
+    def __init__(self, guild_id):
+        super().__init__()
+        self.guild_id = guild_id
+        self.title_text.default = db.get_setting(guild_id, "panel_title", "Saudi Made | مركز الدعم")
+        self.description_text.default = db.get_setting(guild_id, "panel_description", "اختر نوع التذكرة من القائمة أدناه.")
+    async def on_submit(self, interaction):
+        db.set_settings(self.guild_id, panel_title=self.title_text.value,
+                        panel_description=self.description_text.value)
+        await interaction.response.send_message("تم حفظ عنوان ووصف اللوحة. أعد نشر اللوحة بأمر `.بانل_التذاكر` لتظهر التغييرات.", ephemeral=True)
+
+
+class GeneralSettingsModal(discord.ui.Modal, title="الإعدادات العامة للتذاكر"):
+    idle_minutes = discord.ui.TextInput(label="مدة الخمول بالدقائق", max_length=5, required=True)
+    image_url = discord.ui.TextInput(label="رابط صورة لوحة التذاكر (اختياري)", max_length=500, required=False)
+    show_image = discord.ui.TextInput(label="إظهار الصورة؟ اكتب نعم أو لا", max_length=3, required=True)
+    rating_enabled = discord.ui.TextInput(label="تفعيل تقييم العضو؟ نعم أو لا", max_length=3, required=True)
+    calls_enabled = discord.ui.TextInput(label="السماح باستدعاء الإدارة والمالك؟ نعم أو لا", max_length=3, required=True)
+
+    def __init__(self, guild_id):
+        super().__init__()
+        self.guild_id = guild_id
+        self.idle_minutes.default = str(db.get_setting(guild_id, "idle_minutes", 60))
+        self.image_url.default = db.get_setting(guild_id, "panel_image", "") or ""
+        self.show_image.default = "نعم" if db.get_setting(guild_id, "show_image", 0) else "لا"
+        self.rating_enabled.default = "نعم" if db.get_setting(guild_id, "rating_enabled", 1) else "لا"
+        calls = db.get_setting(guild_id, "admin_call_enabled", 1) and db.get_setting(guild_id, "owner_call_enabled", 1)
+        self.calls_enabled.default = "نعم" if calls else "لا"
+
+    async def on_submit(self, interaction):
+        try:
+            minutes = max(5, min(10080, int(self.idle_minutes.value.strip())))
+        except ValueError:
+            return await interaction.response.send_message("مدة الخمول يجب أن تكون رقماً من 5 إلى 10080 دقيقة.", ephemeral=True)
+        yes = lambda value: value.strip().lower() in ("نعم", "ن", "yes", "y", "1", "true")
+        db.set_settings(self.guild_id, idle_minutes=minutes,
+                        panel_image=self.image_url.value.strip(),
+                        show_image=int(yes(self.show_image.value)),
+                        rating_enabled=int(yes(self.rating_enabled.value)),
+                        owner_call_enabled=int(yes(self.calls_enabled.value)),
+                        admin_call_enabled=int(yes(self.calls_enabled.value)))
+        await interaction.response.send_message("تم حفظ الإعدادات العامة. أعد نشر اللوحة لتحديث صورتها.", ephemeral=True)
+
 
 class PanelSelect(discord.ui.Select):
     def __init__(self,cog,guild_id):
@@ -92,7 +225,7 @@ class PanelSelect(discord.ui.Select):
         options=[discord.SelectOption(label=t["name"][:100],description=(t["description"] or "فتح تذكرة")[:100],
                                        value=str(t["id"]),emoji=t["emoji"] if t["emoji"] else None) for t in types[:25]]
         if not options: options=[discord.SelectOption(label="لا توجد أنواع مفعلة",value="none")]
-        super().__init__(placeholder="اختر نوع التذكرة...",min_values=1,max_values=1,options=options)
+        super().__init__(placeholder="اختر نوع التذكرة...", min_values=1, max_values=1, options=options, custom_id=f"ticket:panel:{guild_id}")
     async def callback(self,interaction):
         if self.values[0]=="none":
             await interaction.response.send_message("لا توجد أنواع تذاكر مضافة حالياً.",ephemeral=True); return
@@ -135,41 +268,64 @@ class ClosedControls(discord.ui.View):
         await self.cog.delete_ticket(interaction)
 
 class TicketManagementView(discord.ui.View):
-    def __init__(self,cog):
-        super().__init__(timeout=180); self.cog=cog
-    @discord.ui.button(label="إضافة نوع تذكرة",style=discord.ButtonStyle.success,emoji="➕")
-    async def add_type(self,interaction,button):
-        if not is_manager(interaction.user): return await interaction.response.send_message("ليس لديك صلاحية.",ephemeral=True)
-        await interaction.response.send_modal(TicketTypeModal(self.cog))
-    @discord.ui.button(label="إعدادات عامة",style=discord.ButtonStyle.primary,emoji="⚙️")
-    async def settings(self,interaction,button):
-        if not is_manager(interaction.user): return await interaction.response.send_message("ليس لديك صلاحية.",ephemeral=True)
-        await interaction.response.send_message("اختر القناة التي تستقبل سجلات التذاكر:",view=SettingsView(self.cog),ephemeral=True)
-    @discord.ui.button(label="عرض أنواع التذاكر",style=discord.ButtonStyle.secondary,emoji="📋")
-    async def show_types(self,interaction,button):
-        types=db.list_types(interaction.guild_id)
-        if not types: return await interaction.response.send_message("لا توجد أنواع تذاكر.",ephemeral=True)
-        lines=[f"**{t['name']}** — {t['description'] or 'بدون وصف'} | الرتبة: <@&{t['staff_role_id']}> | النقاط: {t['points']} | {'مفعّل' if t['enabled'] else 'معطّل'}" for t in types]
-        await interaction.response.send_message("\\n".join(lines),ephemeral=True)
-    @discord.ui.button(label="تعطيل/تفعيل نوع",style=discord.ButtonStyle.secondary,emoji="🔁")
-    async def toggle(self,interaction,button):
-        await interaction.response.send_message("اختر النوع لتغيير حالته:",view=ToggleTypeView(),ephemeral=True)
+    def __init__(self, cog):
+        super().__init__(timeout=240)
+        self.cog = cog
 
-class ToggleTypeView(discord.ui.View):
-    def __init__(self):
-        super().__init__(timeout=120)
-        self.add_item(ToggleTypeSelect())
-class ToggleTypeSelect(discord.ui.Select):
-    def __init__(self):
-        super().__init__(placeholder="اختر نوعاً",min_values=1,max_values=1,
-                         options=[discord.SelectOption(label="أعد فتح الإعدادات لتحديث القائمة",value="0")])
-    async def callback(self,interaction):
-        tid=int(self.values[0])
-        t=db.get_type(tid)
-        if not t or t["guild_id"]!=interaction.guild_id:
-            return await interaction.response.send_message("النوع غير موجود. أعد فتح القائمة.",ephemeral=True)
-        db.update_type(tid,enabled=0 if t["enabled"] else 1)
-        await interaction.response.send_message("تم تحديث حالة النوع.",ephemeral=True)
+    @discord.ui.button(label="إضافة نوع", style=discord.ButtonStyle.success, emoji="➕", row=0)
+    async def add_type(self, interaction, button):
+        if not is_manager(interaction.user):
+            return await interaction.response.send_message("ليس لديك صلاحية.", ephemeral=True)
+        await interaction.response.send_modal(TicketTypeModal(self.cog))
+
+    @discord.ui.button(label="تعديل نوع", style=discord.ButtonStyle.primary, emoji="📝", row=0)
+    async def edit_type(self, interaction, button):
+        if not is_manager(interaction.user):
+            return await interaction.response.send_message("ليس لديك صلاحية.", ephemeral=True)
+        await interaction.response.send_message("اختر النوع الذي تريد تعديله:", view=TypeActionView(self.cog, interaction.guild_id, "edit"), ephemeral=True)
+
+    @discord.ui.button(label="حذف نوع", style=discord.ButtonStyle.danger, emoji="🗑️", row=0)
+    async def delete_type(self, interaction, button):
+        if not is_manager(interaction.user):
+            return await interaction.response.send_message("ليس لديك صلاحية.", ephemeral=True)
+        await interaction.response.send_message("اختر النوع الذي تريد حذفه:", view=TypeActionView(self.cog, interaction.guild_id, "delete"), ephemeral=True)
+
+    @discord.ui.button(label="تفعيل / تعطيل", style=discord.ButtonStyle.secondary, emoji="🔁", row=1)
+    async def toggle_type(self, interaction, button):
+        if not is_manager(interaction.user):
+            return await interaction.response.send_message("ليس لديك صلاحية.", ephemeral=True)
+        await interaction.response.send_message("اختر النوع لتغيير حالته:", view=TypeActionView(self.cog, interaction.guild_id, "toggle"), ephemeral=True)
+
+    @discord.ui.button(label="تخصيص وصف اللوحة", style=discord.ButtonStyle.primary, emoji="✏️", row=1)
+    async def panel_text(self, interaction, button):
+        if not is_manager(interaction.user):
+            return await interaction.response.send_message("ليس لديك صلاحية.", ephemeral=True)
+        await interaction.response.send_modal(PanelSettingsModal(interaction.guild_id))
+
+    @discord.ui.button(label="إعدادات اللوقات", style=discord.ButtonStyle.secondary, emoji="📑", row=1)
+    async def settings(self, interaction, button):
+        if not is_manager(interaction.user):
+            return await interaction.response.send_message("ليس لديك صلاحية.", ephemeral=True)
+        await interaction.response.send_message("اختر قناة اللوقات:", view=SettingsView(self.cog), ephemeral=True)
+
+    @discord.ui.button(label="إعدادات عامة", style=discord.ButtonStyle.secondary, emoji="⚙️", row=2)
+    async def general_settings(self, interaction, button):
+        if not is_manager(interaction.user):
+            return await interaction.response.send_message("ليس لديك صلاحية.", ephemeral=True)
+        await interaction.response.send_modal(GeneralSettingsModal(interaction.guild_id))
+
+    @discord.ui.button(label="عرض الأنواع", style=discord.ButtonStyle.secondary, emoji="📋", row=2)
+    async def show_types(self, interaction, button):
+        types = db.list_types(interaction.guild_id)
+        if not types:
+            return await interaction.response.send_message("ما أضفت أي نوع حتى الآن.", ephemeral=True)
+        lines = []
+        for t in types:
+            category = interaction.guild.get_channel(t["category_id"]) if t["category_id"] else None
+            role = interaction.guild.get_role(t["staff_role_id"]) if t["staff_role_id"] else None
+            lines.append(f"**{t['emoji']} {t['name']}** — {'مفعّل' if t['enabled'] else 'معطّل'}\nالوصف: {t['description'] or '—'}\nالفريق: {role.mention if role else 'رتبة غير موجودة'} | الكاتجوري: {category.name if category else 'غير محدد'}")
+        await interaction.response.send_message("\n\n".join(lines)[:1900], ephemeral=True)
+
 
 class SettingsView(discord.ui.View):
     def __init__(self,cog):
@@ -185,14 +341,23 @@ class LogChannelSelect(discord.ui.ChannelSelect):
 class TicketCog(commands.Cog):
     def __init__(self,bot):
         self.bot=bot
+        self._registered_panel_guilds=set()
         self.idle_checker.start()
     def cog_unload(self): self.idle_checker.cancel()
+
+    @commands.Cog.listener()
+    async def on_ready(self):
+        # Re-register guild-specific panel selects after every restart.
+        for guild in self.bot.guilds:
+            if guild.id not in self._registered_panel_guilds:
+                self.bot.add_view(TicketPanelView(self, guild.id))
+                self._registered_panel_guilds.add(guild.id)
 
     @commands.command(name="ادارة_تذاكر")
     async def ticket_admin(self,ctx):
         if not is_manager(ctx.author): return await ctx.reply("هذا الأمر للإدارة فقط.")
         embed=ticket_embed("Saudi Made | إدارة نظام التذاكر",
-            "من هنا تقدر تضيف أنواع التذاكر وتضبط الرتب والكاتجوريات واللوقات والخمول والتقييم.\\n"
+            "من هنا تقدر تضيف أنواع التذاكر وتضبط الرتب والكاتجوريات واللوقات والخمول والتقييم.\n"
             "نشر اللوحة يتم بشكل منفصل باستخدام `.بانل_التذاكر`.")
         await ctx.send(embed=embed,view=TicketManagementView(self))
 
@@ -229,8 +394,8 @@ class TicketCog(commands.Cog):
         db.create_ticket(channel.id,interaction.guild_id,interaction.user.id,type_id)
         db.add_event(channel.id,"created",interaction.user.id,f"type={t['name']}")
         embed=ticket_embed(f"{t['emoji']} {t['name']}",
-            f"مرحباً {interaction.user.mention}\\n{t['description']}\\n\\n"
-            f"اكتب تفاصيل طلبك وسيقوم فريق التكت بمساعدتك.\\n"
+            f"مرحباً {interaction.user.mention}\n{t['description']}\n\n"
+            f"اكتب تفاصيل طلبك وسيقوم فريق التكت بمساعدتك.\n"
             "يمكنك استخدام الأزرار المتاحة لطلب الإدارة أو مالك السيرفر أو إغلاق التذكرة.")
         await channel.send(content=staff.mention if staff else None,embed=embed,view=TicketControls(self))
         await interaction.response.send_message(f"تم فتح تذكرتك: {channel.mention}",ephemeral=True)
@@ -268,7 +433,7 @@ class TicketCog(commands.Cog):
         await interaction.response.send_message("تم إغلاق التذكرة. يمكن للإدارة إعادة فتحها أو حذفها.",view=ClosedControls(self))
 
     async def finish_ticket(self,channel,row,closer_id):
-        # Guard against duplicate closing and duplicate point awards.
+        # Guard against duplicate closing.
         current=db.get_ticket(channel.id)
         if not current or current["status"] != "open":
             return
@@ -276,9 +441,6 @@ class TicketCog(commands.Cog):
         db.add_event(channel.id,"closed",closer_id,"تم إغلاق التذكرة")
         t=db.get_type(row["type_id"])
         claimant=row["claimant_id"]
-        if claimant and t and t["points"]>0:
-            # Award once only: transition only if still open.
-            db.award_points(row["guild_id"],claimant,t["points"])
         for target in channel.overwrites:
             if isinstance(target,discord.Member) and target.id==row["opener_id"]:
                 await channel.set_permissions(target,send_messages=False,view_channel=True)
@@ -297,16 +459,15 @@ class TicketCog(commands.Cog):
                     actor=f"<@{ev['actor_id']}>" if ev["actor_id"] else "النظام"
                     event_lines.append(f"• `{ev['created_at']}` — **{ev['event_type']}** — {actor} — {ev['details'] or '—'}")
                 details=(
-                    f"**معرّف التذكرة:** `{channel.id}`\\n"
-                    f"**صاحب التذكرة:** {member.mention if member else f'`{row["opener_id"]}`'} (`{row['opener_id']}`)\\n"
-                    f"**نوع التذكرة:** {typ['name'] if typ else 'غير معروف'}\\n"
-                    f"**المستلم:** {claimant_member.mention if claimant_member else 'لم يتم الاستلام'}\\n"
-                    f"**المغلق بواسطة:** <@{closer_id}>\\n"
-                    f"**تاريخ الإنشاء المسجل:** `{created}`\\n"
-                    f"**حالة الإغلاق:** مغلقة\\n"
-                    f"**نقاط المستلم:** {typ['points'] if typ and claimant else 0}\\n"
-                    f"**التقييم:** {str(rating['score'])+'/5' if rating else 'لم يتم التقييم'}\\n\\n"
-                    f"**سجل أحداث التذكرة:**\\n" + ( "\\n".join(event_lines) if event_lines else "لا توجد أحداث مسجلة")
+                    f"**معرّف التذكرة:** `{channel.id}`\n"
+                    f"**صاحب التذكرة:** {member.mention if member else f'`{row["opener_id"]}`'} (`{row['opener_id']}`)\n"
+                    f"**نوع التذكرة:** {typ['name'] if typ else 'غير معروف'}\n"
+                    f"**المستلم:** {claimant_member.mention if claimant_member else 'لم يتم الاستلام'}\n"
+                    f"**المغلق بواسطة:** <@{closer_id}>\n"
+                    f"**تاريخ الإنشاء المسجل:** `{created}`\n"
+                    f"**حالة الإغلاق:** مغلقة\n"
+                    f"**التقييم:** {str(rating['score'])+'/5' if rating else 'لم يتم التقييم'}\n\n"
+                    f"**سجل أحداث التذكرة:**\n" + ( "\n".join(event_lines) if event_lines else "لا توجد أحداث مسجلة")
                 )
                 embed=ticket_embed("Saudi Made | تقرير التذكرة المغلقة",details,0x5865F2)
                 embed.set_footer(text="Saudi Made • Official Ticket Logs")
