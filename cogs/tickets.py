@@ -110,32 +110,32 @@ class TypeConfigView(discord.ui.View):
 
 
 class CategoryPicker(discord.ui.Select):
-    def __init__(self, parent, categories):
-        self.parent = parent
+    def __init__(self, config_view, categories):
+        self.config_view = config_view
         options = [discord.SelectOption(label=c.name[:100], value=str(c.id),
-                                        default=(c.id == parent.category_id)) for c in categories]
+                                        default=(c.id == config_view.category_id)) for c in categories]
         if not options:
             options = [discord.SelectOption(label="لا توجد كاتجوريات", value="0", default=True)]
         super().__init__(placeholder="1) اختر كاتجوري التذاكر", min_values=1, max_values=1,
                          options=options, row=0)
 
     async def callback(self, interaction):
-        self.parent.category_id = int(self.values[0])
+        self.config_view.category_id = int(self.values[0])
         await interaction.response.defer(ephemeral=True)
 
 
 class RolePicker(discord.ui.Select):
-    def __init__(self, parent, roles):
-        self.parent = parent
+    def __init__(self, config_view, roles):
+        self.config_view = config_view
         options = [discord.SelectOption(label=r.name[:100], value=str(r.id),
-                                        default=(r.id == parent.role_id)) for r in roles]
+                                        default=(r.id == config_view.role_id)) for r in roles]
         if not options:
             options = [discord.SelectOption(label="لا توجد رتب متاحة", value="0", default=True)]
         super().__init__(placeholder="2) اختر رتبة الفريق التي تستلم هذا النوع", min_values=1,
                          max_values=1, options=options, row=1)
 
     async def callback(self, interaction):
-        self.parent.role_id = int(self.values[0])
+        self.config_view.role_id = int(self.values[0])
         await interaction.response.defer(ephemeral=True)
 
 
