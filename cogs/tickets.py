@@ -37,11 +37,25 @@ class TicketTypeModal(discord.ui.Modal, title="إضافة نوع تذكرة"):
         self.cog = cog
 
     async def on_submit(self, interaction):
-        await interaction.response.send_message(
-            "حدد كاتجوري إنشاء التذاكر ورتبة الفريق المسؤولة، ثم اضغط حفظ النوع.",
-            view=TypeConfigView(self.cog, interaction.guild, self.name.value.strip(),
-                                self.description.value.strip(), self.emoji.value.strip() or "🎫"),
-            ephemeral=True)
+        if interaction.guild is None:
+            return await interaction.response.send_message("تعذر تحديد السيرفر.", ephemeral=True)
+        try:
+            # اجلب الرتب مباشرة من Discord بدلاً من الاعتماد على الكاش فقط.
+            roles = await interaction.guild.fetch_roles()
+            print(f"[TicketTypes] fetched {len(roles)} roles for guild {interaction.guild.id}")
+            view = TypeConfigView(self.cog, interaction.guild, self.name.value.strip(),
+                                  self.description.value.strip(), self.emoji.value.strip() or "🎫",
+                                  available_roles=roles)
+            await interaction.response.send_message(
+                "حدد كاتجوري إنشاء التذاكر ورتبة الفريق المسؤولة، ثم اضغط حفظ النوع.",
+                view=view, ephemeral=True)
+        except Exception:
+            import logging
+            logging.exception("Failed to load roles while adding ticket type")
+            if not interaction.response.is_done():
+                await interaction.response.send_message(
+                    "تعذر تحميل رتب السيرفر. تأكد من صلاحيات البوت ثم راجع سجل Railway.",
+                    ephemeral=True)
 
 
 class EditTicketTypeModal(discord.ui.Modal, title="تعديل بيانات نوع التذكرة"):
@@ -63,23 +77,34 @@ class EditTicketTypeModal(discord.ui.Modal, title="تعديل بيانات نو�
             return await interaction.response.send_message("نوع التذكرة غير موجود.", ephemeral=True)
         db.update_type(self.type_id, name=self.name.value.strip(),
                        description=self.description.value.strip(), emoji=self.emoji.value.strip() or "🎫")
-        await interaction.response.send_message(
-            "تم تحديث الاسم والوصف والإيموجي. تقدر الآن تعديل الكاتجوري والرتبة من الزر التالي.",
-            view=TypeConfigView(self.cog, interaction.guild, self.name.value.strip(),
-                                self.description.value.strip(), self.emoji.value.strip() or "🎫",
-                                type_id=self.type_id), ephemeral=True)
+        try:
+            roles = await interaction.guild.fetch_roles()
+            view = TypeConfigView(self.cog, interaction.guild, self.name.value.strip(),
+                                  self.description.value.strip(), self.emoji.value.strip() or "🎫",
+                                  type_id=self.type_id, available_roles=roles)
+            await interaction.response.send_message(
+                "تم تحديث الاسم والوصف والإيموجي. تقدر الآن تعديل الكاتجوري والرتبة من الزر التالي.",
+                view=view, ephemeral=True)
+        except Exception:
+            import logging
+            logging.exception("Failed to load roles while editing ticket type")
+            if not interaction.response.is_done():
+                await interaction.response.send_message(
+                    "تم تحديث البيانات، لكن تعذر تحميل الرتب. راجع سجل Railway.", ephemeral=True)
 
 
 class TypeConfigView(discord.ui.View):
-    def __init__(self, cog, guild, name, description, emoji, type_id=None):
+    def __init__(self, cog, guild, name, description, emoji, type_id=None, available_roles=None):
         super().__init__(timeout=240)
         self.cog, self.guild = cog, guild
         self.guild_id, self.name, self.description, self.emoji = guild.id, name, description, emoji
         self.type_id = type_id
         categories = list(guild.categories)[:25]
-        # اعرض الرتب الموجودة في السيرفر، بما فيها الرتب المُدارة؛ استبعد @everyone فقط.
-        # Discord يسمح بحد أقصى 25 خياراً في القائمة، لذا نعرض أعلى 25 رتبة.
-        roles = [r for r in guild.roles if not r.is_default][-25:]
+        # استخدم الرتب المجلبة من Discord مباشرة، مع fallback لكاش السيرفر.
+        # Discord يسمح بحد أقصى 25 خياراً في القائمة.
+        source_roles = available_roles if available_roles is not None else guild.roles
+        roles = [r for r in source_roles if not r.is_default]
+        roles = roles[-25:]
         self.category_id = None
         self.role_id = None
         if type_id:
