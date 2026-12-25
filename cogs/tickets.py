@@ -103,7 +103,7 @@ class TypeConfigView(discord.ui.View):
         # استخدم الرتب المجلبة من Discord مباشرة، مع fallback لكاش السيرفر.
         # Discord يسمح بحد أقصى 25 خياراً في القائمة.
         source_roles = available_roles if available_roles is not None else guild.roles
-        roles = [r for r in source_roles if not r.is_default]
+        roles = [r for r in source_roles if r.id != guild.id]  # استبعاد @everyone فقط
         roles = roles[-25:]
         self.category_id = None
         self.role_id = None
