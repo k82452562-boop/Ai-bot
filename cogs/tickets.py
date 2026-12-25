@@ -77,7 +77,9 @@ class TypeConfigView(discord.ui.View):
         self.guild_id, self.name, self.description, self.emoji = guild.id, name, description, emoji
         self.type_id = type_id
         categories = list(guild.categories)[:25]
-        roles = [r for r in guild.roles if not r.is_default and not r.is_bot_managed()][-25:]
+        # اعرض الرتب الموجودة في السيرفر، بما فيها الرتب المُدارة؛ استبعد @everyone فقط.
+        # Discord يسمح بحد أقصى 25 خياراً في القائمة، لذا نعرض أعلى 25 رتبة.
+        roles = [r for r in guild.roles if not r.is_default][-25:]
         self.category_id = None
         self.role_id = None
         if type_id:
