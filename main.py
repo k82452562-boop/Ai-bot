@@ -14,11 +14,9 @@ class TicketBot(commands.Bot):
 
         await self.load_extension("cogs.tickets")
 
-        # حذف أوامر السلاش القديمة المسجلة عالمياً
-        self.tree.clear_commands(guild=None)
-        await self.tree.sync()
-
-        print("Old global slash commands cleared.")
+        # مزامنة الأوامر الحالية وحذف الأوامر القديمة غير الموجودة بالكود
+        synced = await self.tree.sync()
+        print(f"Synced {len(synced)} slash commands.")
 
 bot = TicketBot(command_prefix=".", intents=intents, help_command=None)
 
