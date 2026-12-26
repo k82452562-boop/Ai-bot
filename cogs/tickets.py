@@ -44,7 +44,7 @@ class TicketTypeModal(discord.ui.Modal, title="إضافة نوع تذكرة"):
             roles = await interaction.guild.fetch_roles()
             print(f"[TicketTypes] fetched {len(roles)} roles for guild {interaction.guild.id}")
             view = TypeConfigView(self.cog, interaction.guild, self.name.value.strip(),
-                                  self.description.value.strip(), self.emoji.value.strip() or "🎫",
+                                  self.description.value.strip() or "يرجى توضيح طلبك بالتفصيل، مع إرفاق أي معلومات أو صور تساعد فريق الدعم على مراجعة الطلب ومعالجته. سيتم التعامل مع جميع التفاصيل بسرية واحترافية.", self.emoji.value.strip() or "🎫",
                                   available_roles=roles)
             await interaction.response.send_message(
                 "حدد كاتجوري إنشاء التذاكر ورتبة الفريق المسؤولة، ثم اضغط حفظ النوع.",
@@ -75,12 +75,13 @@ class EditTicketTypeModal(discord.ui.Modal, title="تعديل بيانات نو�
         t = db.get_type(self.type_id)
         if not t or t["guild_id"] != interaction.guild_id:
             return await interaction.response.send_message("نوع التذكرة غير موجود.", ephemeral=True)
+        description = self.description.value.strip() or "يرجى توضيح طلبك بالتفصيل، مع إرفاق أي معلومات أو صور تساعد فريق الدعم على مراجعة الطلب ومعالجته. سيتم التعامل مع جميع التفاصيل بسرية واحترافية."
         db.update_type(self.type_id, name=self.name.value.strip(),
-                       description=self.description.value.strip(), emoji=self.emoji.value.strip() or "🎫")
+                       description=description, emoji=self.emoji.value.strip() or "🎫")
         try:
             roles = await interaction.guild.fetch_roles()
             view = TypeConfigView(self.cog, interaction.guild, self.name.value.strip(),
-                                  self.description.value.strip(), self.emoji.value.strip() or "🎫",
+                                  description, self.emoji.value.strip() or "🎫",
                                   type_id=self.type_id, available_roles=roles)
             await interaction.response.send_message(
                 "تم تحديث الاسم والوصف والإيموجي. تقدر الآن تعديل الكاتجوري والرتبة من الزر التالي.",
@@ -100,7 +101,6 @@ class TypeConfigView(discord.ui.View):
         self.guild_id, self.name, self.description, self.emoji = guild.id, name, description, emoji
         self.type_id = type_id
         categories = list(guild.categories)[:25]
-        # اختيار الرتبة يتم عبر البحث لتجاوز حد 25 خياراً في قوائم Discord.
         self.category_id = None
         self.role_id = None
         if type_id:
@@ -109,12 +109,8 @@ class TypeConfigView(discord.ui.View):
                 self.category_id = existing["category_id"]
                 self.role_id = existing["staff_role_id"]
         self.add_item(CategoryPicker(self, categories))
-
-    @discord.ui.button(label="البحث عن رتبة الفريق", style=discord.ButtonStyle.primary, emoji="🔎", row=1)
-    async def search_role(self, interaction, button):
-        if not is_manager(interaction.user):
-            return await interaction.response.send_message("ليس لديك صلاحية.", ephemeral=True)
-        await interaction.response.send_modal(RoleSearchModal(self))
+        # Discord's native RoleSelect provides a searchable role picker and avoids the 25-option limit.
+        self.add_item(RolePicker(self))
 
     @discord.ui.button(label="حفظ النوع", style=discord.ButtonStyle.success, emoji="💾", row=2)
     async def save(self, interaction, button):
@@ -135,6 +131,20 @@ class TypeConfigView(discord.ui.View):
             msg = f"تمت إضافة نوع **{self.name}** بنجاح (ID: `{tid}`). الفريق المسؤول: {role.mention}."
         await interaction.response.edit_message(content=msg, view=None)
         self.stop()
+
+
+class RolePicker(discord.ui.RoleSelect):
+    def __init__(self, config_view):
+        self.config_view = config_view
+        super().__init__(placeholder="2) ابحث واختر رتبة الفريق المسؤولة", min_values=1,
+                         max_values=1, row=1)
+
+    async def callback(self, interaction):
+        role = self.values[0]
+        if role.is_default():
+            return await interaction.response.send_message("لا يمكن اختيار رتبة @everyone.", ephemeral=True)
+        self.config_view.role_id = role.id
+        await interaction.response.send_message(f"تم اختيار رتبة الفريق: {role.mention}", ephemeral=True)
 
 
 class CategoryPicker(discord.ui.Select):
@@ -327,6 +337,40 @@ class TicketPanelView(discord.ui.View):
     def __init__(self,cog,guild_id):
         super().__init__(timeout=None); self.add_item(PanelSelect(cog,guild_id))
 
+class AddTicketMemberView(discord.ui.View):
+    def __init__(self, cog):
+        super().__init__(timeout=120)
+        self.cog = cog
+        self.add_item(AddTicketMemberSelect(cog))
+
+
+class AddTicketMemberSelect(discord.ui.UserSelect):
+    def __init__(self, cog):
+        self.cog = cog
+        super().__init__(placeholder="ابحث عن العضو الذي تريد إضافته", min_values=1, max_values=1)
+
+    async def callback(self, interaction):
+        row = self.cog.ticket_context(interaction)
+        if not row:
+            return await interaction.response.send_message("هذه القناة ليست تذكرة مسجلة.", ephemeral=True)
+        t = db.get_type(row["type_id"])
+        is_staff = is_manager(interaction.user) or (t and isinstance(interaction.user, discord.Member) and interaction.user.get_role(t["staff_role_id"]))
+        if not is_staff:
+            return await interaction.response.send_message("إضافة الأعضاء متاحة لفريق التذكرة والإدارة فقط.", ephemeral=True)
+        member = self.values[0]
+        if not isinstance(member, discord.Member):
+            return await interaction.response.send_message("تعذر تحديد العضو داخل السيرفر.", ephemeral=True)
+        await interaction.channel.set_permissions(
+            member,
+            view_channel=True,
+            send_messages=True,
+            read_message_history=True,
+            reason=f"Added to ticket by {interaction.user}"
+        )
+        db.add_event(interaction.channel_id, "member_added", interaction.user.id, f"member={member.id}")
+        await interaction.response.edit_message(content=f"تمت إضافة {member.mention} إلى التذكرة.", view=None)
+
+
 class TicketControls(discord.ui.View):
     def __init__(self,cog):
         super().__init__(timeout=None); self.cog=cog
@@ -345,6 +389,16 @@ class TicketControls(discord.ui.View):
     @discord.ui.button(label="خمول",style=discord.ButtonStyle.secondary,emoji="💤",custom_id="ticket:idle")
     async def idle(self,interaction,button):
         await self.cog.idle_ticket(interaction)
+    @discord.ui.button(label="إضافة عضو",style=discord.ButtonStyle.secondary,emoji="➕",custom_id="ticket:add_member")
+    async def add_member(self,interaction,button):
+        row = self.cog.ticket_context(interaction)
+        if not row:
+            return await interaction.response.send_message("هذه ليست تذكرة.", ephemeral=True)
+        t = db.get_type(row["type_id"])
+        allowed = is_manager(interaction.user) or (t and isinstance(interaction.user, discord.Member) and interaction.user.get_role(t["staff_role_id"]))
+        if not allowed:
+            return await interaction.response.send_message("إضافة الأعضاء متاحة لفريق التذكرة والإدارة فقط.", ephemeral=True)
+        await interaction.response.send_message("ابحث عن العضو واختره لإضافته إلى هذه التذكرة:", view=AddTicketMemberView(self.cog), ephemeral=True)
     @discord.ui.button(label="تصعيد للإدارة العليا",style=discord.ButtonStyle.primary,emoji="⬆️",custom_id="ticket:escalate")
     async def escalate(self,interaction,button):
         await self.cog.escalate_ticket(interaction)
@@ -480,13 +534,17 @@ class TicketCog(commands.Cog):
                     interaction.user:discord.PermissionOverwrite(view_channel=True,send_messages=True,read_message_history=True),
                     interaction.guild.me:discord.PermissionOverwrite(view_channel=True,send_messages=True,manage_channels=True,read_message_history=True)}
         if staff: overwrites[staff]=discord.PermissionOverwrite(view_channel=True,send_messages=True,read_message_history=True)
+        senior_role = interaction.guild.get_role(1555926197702230087)
+        if senior_role:
+            overwrites[senior_role] = discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True)
         channel=await interaction.guild.create_text_channel(
             name=f"ticket-{interaction.user.name}".lower().replace(" ","-")[:90],
             category=category,overwrites=overwrites,reason="فتح تذكرة")
         db.create_ticket(channel.id,interaction.guild_id,interaction.user.id,type_id)
         db.add_event(channel.id,"created",interaction.user.id,f"type={t['name']}")
         embed=ticket_embed(f"{t['emoji']} {t['name']}",
-            f"مرحباً {interaction.user.mention}\n{t['description']}\n\n"
+            f"مرحباً {interaction.user.mention}\n\n"
+            f"{(t['description'] or 'يرجى توضيح طلبك بالتفصيل، مع إرفاق المعلومات أو الصور ذات الصلة. سيقوم الفريق المختص بمراجعة طلبك والرد عليك في أقرب وقت ممكن.')}\n\n"
             f"اكتب تفاصيل طلبك وسيقوم فريق التكت بمساعدتك.\n"
             "يمكنك استخدام الأزرار المتاحة لطلب الإدارة أو مالك السيرفر أو إغلاق التذكرة.")
         await channel.send(content=staff.mention if staff else None,embed=embed,view=TicketControls(self))
@@ -601,7 +659,7 @@ class TicketCog(commands.Cog):
         is_staff=is_manager(interaction.user) or (t and interaction.user.get_role(t["staff_role_id"]))
         if not is_staff:
             return await interaction.response.send_message("التصعيد متاح لفريق التكت والإدارة فقط.",ephemeral=True)
-        senior_id=db.get_setting(interaction.guild_id,"senior_role_id",1572127892496973855)
+        senior_id=1555926197702230087
         senior=interaction.guild.get_role(senior_id)
         if not senior:
             return await interaction.response.send_message("رتبة الإدارة العليا غير موجودة. راجع إعدادات السيرفر.",ephemeral=True)
