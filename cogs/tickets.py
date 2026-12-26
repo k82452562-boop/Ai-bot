@@ -100,11 +100,7 @@ class TypeConfigView(discord.ui.View):
         self.guild_id, self.name, self.description, self.emoji = guild.id, name, description, emoji
         self.type_id = type_id
         categories = list(guild.categories)[:25]
-        # استخدم الرتب المجلبة من Discord مباشرة، مع fallback لكاش السيرفر.
-        # Discord يسمح بحد أقصى 25 خياراً في القائمة.
-        source_roles = available_roles if available_roles is not None else guild.roles
-        roles = [r for r in source_roles if r.id != guild.id]  # استبعاد @everyone فقط
-        roles = roles[-25:]
+        # اختيار الرتبة يتم عبر البحث لتجاوز حد 25 خياراً في قوائم Discord.
         self.category_id = None
         self.role_id = None
         if type_id:
@@ -113,7 +109,12 @@ class TypeConfigView(discord.ui.View):
                 self.category_id = existing["category_id"]
                 self.role_id = existing["staff_role_id"]
         self.add_item(CategoryPicker(self, categories))
-        self.add_item(RolePicker(self, roles))
+
+    @discord.ui.button(label="البحث عن رتبة الفريق", style=discord.ButtonStyle.primary, emoji="🔎", row=1)
+    async def search_role(self, interaction, button):
+        if not is_manager(interaction.user):
+            return await interaction.response.send_message("ليس لديك صلاحية.", ephemeral=True)
+        await interaction.response.send_modal(RoleSearchModal(self))
 
     @discord.ui.button(label="حفظ النوع", style=discord.ButtonStyle.success, emoji="💾", row=2)
     async def save(self, interaction, button):
@@ -151,19 +152,83 @@ class CategoryPicker(discord.ui.Select):
         await interaction.response.defer(ephemeral=True)
 
 
-class RolePicker(discord.ui.Select):
-    def __init__(self, config_view, roles):
+
+class RoleSearchModal(discord.ui.Modal, title="البحث عن رتبة"):
+    query = discord.ui.TextInput(
+        label="اكتب اسم الرتبة أو جزءاً منه",
+        placeholder="مثال: فريق الدعم",
+        min_length=1,
+        max_length=100,
+        required=True,
+    )
+
+    def __init__(self, config_view):
+        super().__init__()
         self.config_view = config_view
-        options = [discord.SelectOption(label=r.name[:100], value=str(r.id),
-                                        default=(r.id == config_view.role_id)) for r in roles]
-        if not options:
-            options = [discord.SelectOption(label="لا توجد رتب متاحة", value="0", default=True)]
-        super().__init__(placeholder="2) اختر رتبة الفريق التي تستلم هذا النوع", min_values=1,
-                         max_values=1, options=options, row=1)
+
+    async def on_submit(self, interaction):
+        try:
+            roles = await interaction.guild.fetch_roles()
+            query = self.query.value.strip().casefold()
+            matches = [r for r in roles if r.id != interaction.guild.id and query in r.name.casefold()]
+            matches.sort(key=lambda r: (r.position, r.name.casefold()), reverse=True)
+            if not matches:
+                return await interaction.response.send_message(
+                    f'ما لقيت رتبة تطابق "{self.query.value.strip()}". جرّب كلمة ثانية.',
+                    ephemeral=True,
+                )
+            view = RoleSearchResultsView(self.config_view, matches[:25])
+            await interaction.response.send_message(
+                f"لقيت {len(matches)} رتبة مطابقة. اختر الرتبة المطلوبة من النتائج:",
+                view=view,
+                ephemeral=True,
+            )
+        except Exception:
+            import logging
+            logging.exception("Failed to search ticket staff roles")
+            await interaction.response.send_message(
+                "تعذر البحث عن الرتب. راجع سجل Railway.", ephemeral=True
+            )
+
+
+class RoleSearchResultsView(discord.ui.View):
+    def __init__(self, config_view, roles):
+        super().__init__(timeout=180)
+        self.config_view = config_view
+        options = [
+            discord.SelectOption(
+                label=role.name[:100],
+                value=str(role.id),
+                description=f"Role ID: {role.id}",
+                default=(role.id == config_view.role_id),
+            )
+            for role in roles
+        ]
+        self.add_item(RoleSearchResultsSelect(self, options))
+
+
+class RoleSearchResultsSelect(discord.ui.Select):
+    def __init__(self, results_view, options):
+        self.results_view = results_view
+        super().__init__(
+            placeholder="اختر رتبة الفريق من نتائج البحث",
+            min_values=1,
+            max_values=1,
+            options=options,
+        )
 
     async def callback(self, interaction):
-        self.config_view.role_id = int(self.values[0])
-        await interaction.response.defer(ephemeral=True)
+        role_id = int(self.values[0])
+        role = interaction.guild.get_role(role_id)
+        if role is None:
+            return await interaction.response.edit_message(
+                content="الرتبة لم تعد موجودة في السيرفر. أعد البحث.", view=None
+            )
+        self.results_view.config_view.role_id = role_id
+        await interaction.response.edit_message(
+            content=f"تم اختيار رتبة الفريق: {role.mention}.", view=None
+        )
+        self.results_view.stop()
 
 
 class TypeActionSelect(discord.ui.Select):
