@@ -488,6 +488,7 @@ class TicketCog(commands.Cog):
     def __init__(self,bot):
         self.bot=bot
         self._registered_panel_guilds=set()
+        self._ticket_number_lock = asyncio.Lock()
         self.idle_checker.start()
     def cog_unload(self): self.idle_checker.cancel()
 
@@ -537,11 +538,15 @@ class TicketCog(commands.Cog):
         senior_role = interaction.guild.get_role(1555926197702230087)
         if senior_role:
             overwrites[senior_role] = discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True)
+        # عدّاد مستقل لكل سيرفر، محفوظ في قاعدة البيانات حتى لا يعود إلى الصفر بعد إعادة التشغيل.
+        async with self._ticket_number_lock:
+            ticket_number = int(db.get_setting(interaction.guild_id, "ticket_counter", 0) or 0) + 1
+            db.set_settings(interaction.guild_id, ticket_counter=ticket_number)
         channel=await interaction.guild.create_text_channel(
-            name=f"ticket-{interaction.user.name}".lower().replace(" ","-")[:90],
-            category=category,overwrites=overwrites,reason="فتح تذكرة")
+            name=f"ticket-{ticket_number:04d}",
+            category=category,overwrites=overwrites,reason=f"فتح التذكرة رقم {ticket_number:04d}")
         db.create_ticket(channel.id,interaction.guild_id,interaction.user.id,type_id)
-        db.add_event(channel.id,"created",interaction.user.id,f"type={t['name']}")
+        db.add_event(channel.id,"created",interaction.user.id,f"ticket_number={ticket_number:04d}; type={t['name']}")
         embed=ticket_embed(f"{t['emoji']} {t['name']}",
             f"مرحباً {interaction.user.mention}\n\n"
             f"{(t['description'] or 'يرجى توضيح طلبك بالتفصيل، مع إرفاق المعلومات أو الصور ذات الصلة. سيقوم الفريق المختص بمراجعة طلبك والرد عليك في أقرب وقت ممكن.')}\n\n"
@@ -549,6 +554,102 @@ class TicketCog(commands.Cog):
             "يمكنك استخدام الأزرار المتاحة لطلب الإدارة أو مالك السيرفر أو إغلاق التذكرة.")
         await channel.send(content=staff.mention if staff else None,embed=embed,view=TicketControls(self))
         await interaction.response.send_message(f"تم فتح تذكرتك: {channel.mention}",ephemeral=True)
+
+    @app_commands.command(name="تحذير", description="إصدار تحذير إداري وتحديث رتبة التحذير تلقائياً")
+    @app_commands.guild_only()
+    @app_commands.describe(
+        العضو="العضو المراد إصدار التحذير له",
+        نوع_التحذير="تصنيف المخالفة أو نوع التحذير",
+        رقم_القانون="رقم القانون أو المادة المخالفة",
+        سبب_التحذير="شرح سبب إصدار التحذير",
+        صورة_الإثبات="إرفاق صورة إثبات المخالفة"
+    )
+    async def warning_command(
+        self,
+        interaction: discord.Interaction,
+        العضو: discord.Member,
+        نوع_التحذير: str,
+        رقم_القانون: str,
+        سبب_التحذير: str,
+        صورة_الإثبات: discord.Attachment,
+    ):
+        staff_role_id = 1569283993671573524
+        warning_roles = {
+            "first": 1565442428893138955,
+            "second": 1565442562511339611,
+            "final": 1565442636158992475,
+        }
+        actor = interaction.user
+        if not isinstance(actor, discord.Member) or (
+            not actor.guild_permissions.administrator and actor.get_role(staff_role_id) is None
+        ):
+            return await interaction.response.send_message(
+                "هذا الأمر مخصص لرتبة فريق العمل المخولة فقط.", ephemeral=True
+            )
+        if العضو.bot or العضو.id == actor.id:
+            return await interaction.response.send_message(
+                "لا يمكن إصدار تحذير لهذا العضو.", ephemeral=True
+            )
+        if not (صورة_الإثبات.content_type or "").startswith("image/"):
+            return await interaction.response.send_message(
+                "يجب إرفاق صورة إثبات بصيغة صورة.", ephemeral=True
+            )
+
+        first = interaction.guild.get_role(warning_roles["first"])
+        second = interaction.guild.get_role(warning_roles["second"])
+        final = interaction.guild.get_role(warning_roles["final"])
+        if not all((first, second, final)):
+            return await interaction.response.send_message(
+                "تعذر تنفيذ التحذير: تأكد من وجود رتب التحذير الثلاث في السيرفر.", ephemeral=True
+            )
+        bot_member = interaction.guild.me
+        if bot_member is None or bot_member.top_role <= max((first, second, final), key=lambda r: r.position):
+            return await interaction.response.send_message(
+                "رتبة البوت يجب أن تكون أعلى من رتب التحذير الثلاث حتى يستطيع إدارتها.", ephemeral=True
+            )
+        log_channel = interaction.guild.get_channel(1572232611835936789)
+        if log_channel is None or not isinstance(log_channel, discord.TextChannel):
+            return await interaction.response.send_message(
+                "تعذر العثور على روم سجل التحذيرات المحدد. لم يتم تطبيق التحذير.", ephemeral=True
+            )
+
+        current_ids = {r.id for r in العضو.roles}
+        if warning_roles["final"] in current_ids or warning_roles["second"] in current_ids:
+            stage, new_role = "التحذير النهائي", final
+        elif warning_roles["first"] in current_ids:
+            stage, new_role = "التحذير الثاني", second
+        else:
+            stage, new_role = "التحذير الأول", first
+
+        old_warning_roles = [r for r in (first, second, final) if r in العضو.roles]
+        try:
+            if old_warning_roles:
+                await العضو.remove_roles(*old_warning_roles, reason=f"تحديث سجل التحذيرات بواسطة {actor}")
+            await العضو.add_roles(new_role, reason=f"{stage} | {سبب_التحذير}")
+        except discord.Forbidden:
+            return await interaction.response.send_message(
+                "البوت لا يملك صلاحية إدارة رتب التحذير. راجع ترتيب الرتب وصلاحياته.", ephemeral=True
+            )
+
+        embed = discord.Embed(
+            title="سجل التحذيرات الإدارية",
+            description="تم تسجيل تحذير إداري جديد في سجل العضو.",
+            color=discord.Color.red() if stage == "التحذير النهائي" else discord.Color.orange(),
+            timestamp=discord.utils.utcnow(),
+        )
+        embed.add_field(name="اسم العضو", value=f"{العضو.mention}\n`{العضو}`", inline=False)
+        embed.add_field(name="اسم الإداري", value=f"{actor.mention}\n`{actor}`", inline=False)
+        embed.add_field(name="نوع التحذير", value=f"{نوع_التحذير}\n**{stage}**", inline=False)
+        embed.add_field(name="رقم القانون", value=رقم_القانون[:1024], inline=False)
+        embed.add_field(name="سبب التحذير", value=سبب_التحذير[:1024], inline=False)
+        embed.add_field(name="صورة الإثبات", value=f"[عرض صورة الإثبات]({صورة_الإثبات.url})", inline=False)
+        embed.add_field(name="رتبة التحذير الحالية", value=new_role.mention, inline=False)
+        embed.set_image(url=صورة_الإثبات.url)
+        embed.set_footer(text=f"Member ID: {العضو.id} • Moderator ID: {actor.id}")
+        await log_channel.send(embed=embed)
+        await interaction.response.send_message(
+            f"تم إصدار **{stage}** على {العضو.mention} وتحديث رتبته بنجاح.", ephemeral=True
+        )
 
     def ticket_context(self,interaction):
         row=db.get_ticket(interaction.channel_id)
