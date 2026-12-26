@@ -1,4 +1,3 @@
-
 import os
 import discord
 from discord.ext import commands
@@ -11,10 +10,8 @@ intents.message_content = True
 class TicketBot(commands.Bot):
     async def setup_hook(self):
         init_db()
-
         await self.load_extension("cogs.tickets")
-
-        # مزامنة الأوامر الحالية وحذف الأوامر القديمة غير الموجودة بالكود
+        await self.load_extension("cogs.utility_commands")
         synced = await self.tree.sync()
         print(f"Synced {len(synced)} slash commands.")
 
@@ -27,5 +24,4 @@ async def on_ready():
 token = os.getenv("TOKEN") or os.getenv("DISCORD_TOKEN")
 if not token:
     raise RuntimeError("Set TOKEN environment variable.")
-
 bot.run(token)
